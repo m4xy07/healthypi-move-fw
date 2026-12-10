@@ -216,6 +216,7 @@ static uint32_t m_disp_ecg_hr_uptime_ms;  /* uptime stamp for age fallback    */
  * thread). A change in either drives hpi_ecg_monitor_update() from the LVGL
  * thread so the monitor tracks the SMF phase (wait/stabilize/record/idle). */
 static atomic_t m_disp_ecg_status = ATOMIC_INIT(HPI_ECG_STATUS_IDLE);
+static atomic_t m_disp_ecg_record_saved;
 static int m_disp_ecg_status_synced = -1;
 /* Separate tracker for the sleep guard: the ECG status is flipped from the ECG
  * SMF thread, so the end-of-measurement inactivity reset has to happen in the
@@ -324,6 +325,8 @@ static const screen_func_table_entry_t screen_func_table[] = {
     [SCR_SPL_SETTINGS] = {draw_scr_settings, gesture_down_scr_settings},         /* P6 v2 */
     [SCR_SPL_FACE_PICKER] = {draw_scr_face_picker, gesture_down_scr_face_picker},
     [SCR_SPL_METRICS] = {draw_scr_metrics, gesture_down_scr_metrics},
+    [SCR_SPL_TRENDS] = {draw_scr_trends, gesture_down_scr_metric_detail},
+    [SCR_SPL_VITALS] = {draw_scr_vitals, gesture_down_scr_metric_detail},
 
 };
 
@@ -598,13 +601,16 @@ void disp_screen_event(lv_event_t *e)
      * this SPI panel). Swipe left = next tile, right = previous. Vertical (down)
      * still falls through to open the pulldown. */
     if (event_code == LV_EVENT_GESTURE &&
-        (curr_screen == SCR_HOME || curr_screen == SCR_SPL_FACE_PICKER)) {
+        (curr_screen == SCR_HOME || curr_screen == SCR_SPL_FACE_PICKER ||
+         curr_screen == SCR_SPL_METRICS)) {
         lv_dir_t d = lv_indev_get_gesture_dir(lv_indev_get_act());
         if (d == LV_DIR_LEFT || d == LV_DIR_RIGHT) {
             lv_indev_wait_release(lv_indev_get_act());
             const int step = d == LV_DIR_LEFT ? +1 : -1;
             if (curr_screen == SCR_SPL_FACE_PICKER) {
                 hpi_face_picker_step(step);
+            } else if (curr_screen == SCR_SPL_METRICS) {
+                hpi_spot_picker_step(step);
             } else {
                 hpi_carousel_step(step);
             }
@@ -1376,6 +1382,12 @@ static enum smf_state_result st_display_active_run(void *o)
         if (g_screen > SCR_LIST_START && g_screen < SCR_LIST_END)
         {
             hpi_carousel_show(g_screen, g_scroll_dir);
+            if (g_arg4 == HPI_SPOT_START_ARG && hpi_carousel_curr_screen() == g_screen) {
+                g_arg4 = 0;
+                if (g_screen == SCR_ECG)  hpi_ecg_monitor_start();
+                if (g_screen == SCR_SPO2) hpi_spo2_monitor_start();
+                if (g_screen == SCR_GSR)  hpi_eda_monitor_start();
+            }
         }
         else if (g_screen >= 0 && g_screen < (int)ARRAY_SIZE(screen_func_table) &&
                  screen_func_table[g_screen].draw)
@@ -1947,7 +1959,8 @@ void smf_display_thread(void)
                     ecg_timer != m_disp_ecg_timer_synced) {
                     m_disp_ecg_status_synced = ecg_status;
                     m_disp_ecg_timer_synced = ecg_timer;
-                    hpi_ecg_monitor_update(ecg_status, ecg_timer);
+                    hpi_ecg_monitor_update(ecg_status, ecg_timer,
+                                           atomic_get(&m_disp_ecg_record_saved) != 0);
                 }
             }
 
@@ -2107,6 +2120,9 @@ static void disp_ecg_stat_listener(const struct zbus_channel *chan)
         }
     }
     m_disp_ecg_timer = ecg_status->progress_timer;
+    if (ecg_status->status == HPI_ECG_STATUS_COMPLETE) {
+        atomic_set(&m_disp_ecg_record_saved, ecg_status->recording_saved);
+    }
     atomic_set(&m_disp_ecg_status, ecg_status->status);
     // LOG_DBG("ZB ECG HR: %d", *ecg_hr);
 }

@@ -148,6 +148,8 @@ enum hpi_disp_spl_screens
     SCR_SPL_BLE,
     SCR_SPL_FACE_PICKER,
     SCR_SPL_METRICS,
+    SCR_SPL_TRENDS,
+    SCR_SPL_VITALS,
 
     SCR_SPL_LIST_END,      /* keep last — every SPL id must sort below it */
 };
@@ -252,6 +254,7 @@ int  hpi_carousel_curr_screen(void);   /* screen id of the active tile (SCR_HOME
 void hpi_carousel_refresh_face(void);
 void hpi_face_build_layout(lv_obj_t *parent, int face);
 void hpi_face_build_analog(lv_obj_t *parent, bool sleeping);
+void hpi_face_build_analog_preview(lv_obj_t *parent);
 void hpi_face_build_split(lv_obj_t *parent, bool sleeping);
 struct tm;
 void hpi_v2_aod_update(struct tm time, int battery, bool charging);
@@ -269,6 +272,18 @@ void gesture_down_scr_face_picker(void);
 void hpi_face_picker_step(int direction);
 void draw_scr_metrics(enum scroll_dir dir, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4);
 void gesture_down_scr_metrics(void);
+void draw_scr_trends(enum scroll_dir dir, uint32_t metric, uint32_t a2, uint32_t a3, uint32_t a4);
+void draw_scr_vitals(enum scroll_dir dir, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4);
+void gesture_down_scr_metric_detail(void);
+void hpi_spot_picker_step(int direction);
+#define HPI_SPOT_START_ARG 0x53504F54u
+void hpi_ecg_monitor_start(void);
+void hpi_spo2_monitor_start(void);
+#if defined(CONFIG_HPI_GSR_SCREEN)
+void hpi_eda_monitor_start(void);
+#else
+static inline void hpi_eda_monitor_start(void) {}
+#endif
 void draw_scr_spo2_result(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4);
 void gesture_down_scr_spo2_result(void);
 void hpi_hr_monitor_into(lv_obj_t *parent);   /* build HR monitor into a carousel tile */
@@ -294,7 +309,7 @@ int  hpi_spo2_source_get(void);
 void hpi_spo2_source_set(int source);
 void hpi_temp_monitor_into(lv_obj_t *parent); /* build Temp monitor into a carousel tile */
 void hpi_ecg_monitor_into(lv_obj_t *parent);    /* build ECG monitor into a carousel tile */
-void hpi_ecg_monitor_update(int status, int progress_timer); /* render monitor to ECG SMF phase (LVGL thread) */
+void hpi_ecg_monitor_update(int status, int progress_timer, bool recording_saved);
 void hpi_ecg_monitor_leave(void);   /* cancel an in-progress ECG when navigating away from the tile */
 /* Last non-zero ECG-session HR known to the display path (for idle meta/age). */
 bool hpi_disp_get_last_ecg_hr(uint16_t *hr, int64_t *ts_utc, uint32_t *uptime_ms);
@@ -362,6 +377,8 @@ void gesture_down_scr_bpt_cal_failed(void);
 void gesture_down_scr_bpt_est_complete(void);
 void gesture_down_scr_ble(void);
 void gesture_down_scr_pulldown(void);
+void hpi_power_dialog_open(void);
+bool hpi_power_dialog_close(void);
 void gesture_down_scr_bpt_cal_required(void);
 #if defined(CONFIG_HPI_GSR_SCREEN)
 void gesture_down_scr_gsr_complete(void);

@@ -110,12 +110,12 @@ void hpi_v2_aod_enter(void)
         } else if (match && (face == HPI_FACE_MERIDIAN || face == HPI_FACE_VITALS)) {
             color = 0x91ACC9;
         }
-        const lv_font_t *clock_font = status ? &HPI_FONT_HERO : &saira_move_122;
+        const lv_font_t *clock_font = status ? &HPI_FONT_HERO : &inter_move_108;
         aod_label(content, clock_font, color, 0, status ? -37 : -17, "--:--", &subj_time);
         aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, status ? 16 : 56, "", &subj_ampm);
         if (status) {
             move_box(content, 115, 2, 0, 43, 1, 0x39545C);
-            aod_label(content, &HPI_FONT_LABEL, 0x7B8894, -40, 72, "", &subj_date);
+            aod_label(content, &HPI_FONT_LABEL, 0x7B8894, -40, 72, "", &subj_short_date);
             lv_obj_t *battery = aod_label(content, &HPI_FONT_LABEL, 0x91A9AF, 77, 72, "", NULL);
             hpi_ui_bind_batt_pct(battery);
         }

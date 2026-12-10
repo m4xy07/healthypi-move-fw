@@ -26,9 +26,9 @@
  * and rebuilding the carousel re-themes the UI. Persistence + picker land with
  * the settings surface (later phase); default is Signal Amber. */
 static const uint32_t s_accent_rgb[4] = {
-    0x9DF4E7,   /* Ice (default) */
-    0xA7B8FF,   /* Blue */
-    0xB8EB82,   /* Lime */
+    0x009FF2,   /* Blue (default) */
+    0xA7B8FF,   /* Ice */
+    0x68E4B5,   /* Mint */
     0xCAB1FF,   /* Violet */
 };
 static int s_accent_idx = 0;

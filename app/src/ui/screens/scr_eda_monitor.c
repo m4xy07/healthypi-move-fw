@@ -107,9 +107,8 @@ static void apply_view(enum eda_view v)
     set_hidden(s_phase_card, v != EV_NOCONTACT);
 }
 
-static void eda_measure_cb(lv_event_t *e)
+void hpi_eda_monitor_start(void)
 {
-    ARG_UNUSED(e);
     /* Arm the SMF and optimistically show the waiting-for-contact view for
      * responsiveness; the SMF's status then drives every subsequent transition,
      * keeping the view in lockstep with it. */
@@ -119,6 +118,12 @@ static void eda_measure_cb(lv_event_t *e)
     }
     g_gsr_active = true;
     apply_view(EV_NOCONTACT);
+}
+
+static void eda_measure_cb(lv_event_t *e)
+{
+    ARG_UNUSED(e);
+    hpi_eda_monitor_start();
 }
 
 static void eda_cancel_cb(lv_event_t *e)

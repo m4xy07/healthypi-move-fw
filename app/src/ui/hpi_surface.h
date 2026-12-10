@@ -4,21 +4,29 @@
 
 #include <lvgl.h>
 
-#define MOVE_BG       0x050914
-#define MOVE_PANEL    0x141F38
-#define MOVE_INSET    0x0C1529
-#define MOVE_LINE     0x293854
-#define MOVE_TEXT     0xF4F5ED
-#define MOVE_MUTED    0xADBAD0
-#define MOVE_ICE      0x9DF4E7
-#define MOVE_BLUE     0xA7B8FF
-#define MOVE_PINK     0xFF8DA4
-#define MOVE_GREEN    0xB8EB82
-#define MOVE_ORANGE   0xFFC47F
-#define MOVE_DARK_INK 0x111A2D
+#define MOVE_BG       0x000000
+#define MOVE_PANEL    0x191C20
+#define MOVE_INSET    0x0C0D0F
+#define MOVE_LINE     0x454A51
+#define MOVE_TEXT     0xF8F9FB
+#define MOVE_MUTED    0xB6BEC8
+#define MOVE_BLUE     0x009FF2
+#define MOVE_PINK     0xFF8C82
+#define MOVE_GREEN    0x68E4B5
+#define MOVE_ORANGE   0xFFC868
+#define MOVE_ON_BLUE  0xFFFFFF
 
-LV_FONT_DECLARE(saira_move_122);
+#define MOVE_ICON_PERSON "\xEE\x9F\xBD"
+#define MOVE_ICON_CHEVRON_LEFT "\xEE\x97\x8B"
+#define MOVE_ICON_CHEVRON_RIGHT "\xEE\x97\x8C"
+#define MOVE_ICON_CHECK "\xEE\x97\x8A"
+
+LV_FONT_DECLARE(inter_move_112);
+LV_FONT_DECLARE(inter_move_108);
 LV_FONT_DECLARE(inter_move_29);
+LV_FONT_DECLARE(inter_move_56);
+LV_FONT_DECLARE(symbols_move_38);
+LV_FONT_DECLARE(symbols_move_104);
 
 lv_obj_t *move_page(void);
 lv_obj_t *move_box(lv_obj_t *parent, int w, int h, int x, int y, int radius, uint32_t bg);
@@ -30,5 +38,8 @@ lv_obj_t *move_button(lv_obj_t *parent, const char *text, const lv_font_t *font,
 lv_obj_t *move_list(lv_obj_t *parent, int w, int h, int top);
 void move_screen_title(lv_obj_t *parent, const char *title);
 void move_brightness(lv_obj_t *parent, int w, int h, int x, int y, lv_obj_t *readout);
+void move_outline(lv_obj_t *object, int width, uint32_t color);
+void move_rule(lv_obj_t *parent, int width, int x, int y);
+void move_battery(lv_obj_t *parent, int x, int y);
 
 #endif

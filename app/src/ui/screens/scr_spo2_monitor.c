@@ -90,10 +90,8 @@ static void spo2_seg_cb(lv_event_t *e)
     spo2_seg_paint();
 }
 
-static void spo2_start_cb(lv_event_t *e)
+void hpi_spo2_monitor_start(void)
 {
-    ARG_UNUSED(e);
-
     if (s_source == SPO2_SOURCE_PPG_FI) {
         /* The finger SMF probes + powers the sensor, then opens the measure
          * screen itself (st_ppg_fi_sensor_check -> SCR_SPL_SPO2_MEASURE). */
@@ -103,6 +101,12 @@ static void spo2_start_cb(lv_event_t *e)
 
     k_event_post(&spo2_evt, EVT_SPO2_START);
     hpi_load_scr_spl(SCR_SPL_SPO2_MEASURE, SCROLL_UP, SCR_SPO2, SPO2_SOURCE_PPG_WR, 0, 0);
+}
+
+static void spo2_start_cb(lv_event_t *e)
+{
+    ARG_UNUSED(e);
+    hpi_spo2_monitor_start();
 }
 
 /* Age under the hero. Prefer the health store (durable, UTC). Fall back to the

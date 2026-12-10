@@ -278,6 +278,9 @@ static struct hs_trend_slot s_trends[] = {
 	{ .type = HPI_HS_T_SKIN_TEMP, .n_buckets = 7,              .window_s = 7 * HS_DAY },
 	/* SpO2 tile 7-night spark (spot-dense → sparse buckets OK). */
 	{ .type = HPI_HS_T_SPO2,      .n_buckets = 7,              .window_s = 7 * HS_DAY },
+	{ .type = HPI_HS_T_BP_SYS,    .n_buckets = 7,              .window_s = 7 * HS_DAY },
+	{ .type = HPI_HS_T_BP_DIA,    .n_buckets = 7,              .window_s = 7 * HS_DAY },
+	{ .type = HPI_HS_T_HRV_SDNN,  .n_buckets = 10,             .window_s = 10 * 300 },
 	/* Stress history bars: last ten 5-min HRV windows (~50 min). */
 	{ .type = HPI_HS_T_HRV_RMSSD, .n_buckets = 10,             .window_s = 10 * 300 },
 };
@@ -323,11 +326,8 @@ static void hs_fill_trend(struct hpi_hs_trend *out, uint8_t type,
 static void hs_recompute_trends(void)
 {
 	/*
-	 * Amortize: recompute ONE registered type per summary cycle (~5 min),
-	 * round-robin. Running all four hpi_hs_series() scans back-to-back after
-	 * hs_recompute_summary() blew the store thread's 4 KB stack (same class of
-	 * fault that previously presented as a boot loop). Full rotation still
-	 * finishes in ~20 min; UI gaps until first fill are expected.
+	 * Refresh one series per summary cycle to keep I/O off the display thread
+	 * and bound the work done under the storage lock.
 	 */
 	static size_t s_rr;
 
@@ -340,6 +340,10 @@ static void hs_recompute_trends(void)
 	s_rr++;
 
 	struct hs_trend_slot *s = &s_trends[i];
+	if (s->type == HPI_HS_T_BP_SYS || s->type == HPI_HS_T_BP_DIA) {
+		/* Align the two pressure series to the same day boundaries. */
+		now = (now / HS_DAY + 1) * HS_DAY;
+	}
 	int64_t from = now - s->window_s;
 	if (from >= now) {
 		return;

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include <zephyr/kernel.h>
 #include <lvgl.h>
-#include <string.h>
 
 #include "ble_module.h"
 #include "hw_module.h"
@@ -16,10 +15,12 @@ static lv_timer_t *link_timer;
 
 static void refresh_link(lv_timer_t *timer)
 {
-    lv_obj_t *label = lv_timer_get_user_data(timer);
-    const char *next = hpi_ble_is_connected() ? "BLE linked" : "BLE ready";
-    if (strcmp(lv_label_get_text(label), next) != 0) {
-        lv_label_set_text(label, next);
+    lv_obj_t *control = lv_timer_get_user_data(timer);
+    uint32_t ink = hpi_ble_is_connected() ? MOVE_BLUE : MOVE_MUTED;
+    lv_color_t color = lv_color_hex(ink);
+    if (!lv_color_eq(lv_obj_get_style_border_color(control, 0), color)) {
+        lv_obj_set_style_border_color(control, color, 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(control, 0), color, 0);
     }
 }
 
@@ -30,30 +31,26 @@ static void panel_deleted(lv_event_t *event)
         lv_timer_del(link_timer);
         link_timer = NULL;
     }
+}
+
+static void power_deleted(lv_event_t *event)
+{
+    ARG_UNUSED(event);
     confirmation = NULL;
 }
 
-static void close_confirmation(void)
+bool hpi_power_dialog_close(void)
 {
-    if (confirmation != NULL) {
-        lv_obj_del(confirmation);
-        confirmation = NULL;
+    if (confirmation == NULL) {
+        return false;
     }
+    lv_obj_del(confirmation);
+    return true;
 }
 
 void gesture_down_scr_pulldown(void)
 {
-    if (confirmation != NULL) {
-        close_confirmation();
-        return;
-    }
     hpi_load_scr_spl(return_screen, SCROLL_NONE, 0, 0, 0, 0);
-}
-
-static void close_panel(lv_event_t *event)
-{
-    ARG_UNUSED(event);
-    gesture_down_scr_pulldown();
 }
 
 static void power_choice(lv_event_t *event)
@@ -61,42 +58,40 @@ static void power_choice(lv_event_t *event)
     if (lv_event_get_user_data(event) != NULL) {
         hpi_hw_pmic_off();
     } else {
-        close_confirmation();
+        hpi_power_dialog_close();
     }
 }
 
-static void power_open(lv_event_t *event)
+void hpi_power_dialog_open(void)
 {
     if (confirmation != NULL) {
         return;
     }
-    lv_obj_t *panel = lv_event_get_user_data(event);
-    confirmation = move_box(panel, 390, 390, 0, 0, 0, 0x000000);
+    confirmation = move_box(lv_screen_active(), 390, 390, 0, 0, 0, MOVE_BG);
     lv_obj_add_flag(confirmation, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_opa(confirmation, LV_OPA_80, 0);
+    lv_obj_set_style_bg_opa(confirmation, LV_OPA_90, 0);
+    lv_obj_add_event_cb(confirmation, power_deleted, LV_EVENT_DELETE, NULL);
     lv_obj_t *card = move_box(confirmation, 282, 165, 0, 0, 26, MOVE_PANEL);
     move_label(card, "Power off?", &inter_move_29, MOVE_TEXT, LV_ALIGN_CENTER, 0, -31);
-    move_button(card, "Cancel", &HPI_FONT_LABEL, 103, 49, -61, 31,
-                MOVE_INSET, MOVE_TEXT, power_choice, NULL);
+    lv_obj_t *no = move_button(card, "Cancel", &HPI_FONT_LABEL, 103, 49, -61, 31,
+                               MOVE_BG, MOVE_TEXT, power_choice, NULL);
+    move_outline(no, 2, MOVE_MUTED);
     move_button(card, "Power off", &HPI_FONT_LABEL, 115, 49, 59, 31,
-                MOVE_PINK, MOVE_DARK_INK, power_choice, card);
+                MOVE_PINK, MOVE_BG, power_choice, card);
 }
 
-static void aod_toggle(lv_event_t *event)
+static void open_settings(lv_event_t *event)
 {
-    lv_obj_t *button = lv_event_get_target(event);
-    lv_obj_t *label = lv_obj_get_child(button, 0);
-    hpi_v2_aod_set(!hpi_v2_aod_get());
-    const bool on = hpi_v2_aod_get();
-    lv_label_set_text(label, on ? "AOD on" : "AOD off");
-    lv_obj_set_style_bg_color(button, lv_color_hex(on ? MOVE_ICE : MOVE_PANEL), 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(on ? MOVE_DARK_INK : MOVE_TEXT), 0);
+    uint32_t area = (uint32_t)(uintptr_t)lv_event_get_user_data(event);
+    hpi_load_scr_spl(SCR_SPL_SETTINGS, SCROLL_NONE, SCR_SPL_PULLDOWN, area, 0, 0);
 }
 
-static void open_panel_link(lv_event_t *event)
+static lv_obj_t *circle(lv_obj_t *page, const char *icon, int x, uint32_t section)
 {
-    int screen = (int)(intptr_t)lv_event_get_user_data(event);
-    hpi_load_scr_spl(screen, SCROLL_NONE, SCR_SPL_PULLDOWN, 0, 0, 0);
+    lv_obj_t *button = move_button(page, icon, &symbols_move_38, 83, 83, x, -45,
+                                   MOVE_BG, MOVE_TEXT, open_settings, (void *)(uintptr_t)section);
+    move_outline(button, 4, MOVE_MUTED);
+    return button;
 }
 
 void draw_scr_pulldown(enum scroll_dir dir, uint32_t arg1, uint32_t arg2,
@@ -112,35 +107,19 @@ void draw_scr_pulldown(enum scroll_dir dir, uint32_t arg1, uint32_t arg2,
     lv_obj_add_event_cb(page, panel_deleted, LV_EVENT_DELETE, NULL);
     move_screen_title(page, "Controls");
 
-    move_label(page, SYM_BLUETOOTH, &HPI_FONT_ICON_MD, MOVE_ICE, LV_ALIGN_CENTER, -111, -81);
-    lv_obj_t *link = move_label(page, "", &HPI_FONT_LABEL, MOVE_TEXT, LV_ALIGN_LEFT_MID, 102, -81);
+    lv_obj_t *link = circle(page, SYM_BLUETOOTH, -107, MOVE_SET_DEVICE);
+    circle(page, SYM_SCHEDULE, 0, MOVE_SET_AOD);
+    circle(page, SYM_SETTINGS, 107, MOVE_SET_ROOT);
     link_timer = lv_timer_create(refresh_link, 700, link);
     refresh_link(link_timer);
-    lv_obj_t *battery_icon = move_label(page, SYM_BATT, &HPI_FONT_ICON, MOVE_ICE,
-                                        LV_ALIGN_CENTER, 65, -81);
-    hpi_ui_bind_batt_icon(battery_icon);
-    lv_obj_t *battery = move_label(page, "", &HPI_FONT_LABEL, MOVE_TEXT,
-                                   LV_ALIGN_CENTER, 105, -81);
+
+    move_label(page, SYM_BRIGHT_HI, &symbols_move_38, MOVE_TEXT, LV_ALIGN_CENTER, -128, 49);
+    move_brightness(page, 229, 23, 33, 49, NULL);
+
+    move_battery(page, -32, 118);
+    lv_obj_t *battery = move_label(page, "--%", &inter_move_29, MOVE_TEXT,
+                                   LV_ALIGN_CENTER, 43, 118);
     hpi_ui_bind_batt_pct(battery);
-
-    lv_obj_t *light = move_box(page, 116, 174, -75, 31, 26, MOVE_PANEL);
-    lv_obj_t *percent = move_label(light, "", &HPI_FONT_LABEL, MOVE_ICE, LV_ALIGN_CENTER, 0, -60);
-    move_brightness(light, 14, 82, 0, 1, percent);
-    move_label(light, "Light", &HPI_FONT_LABEL, MOVE_TEXT, LV_ALIGN_CENTER, 0, 60);
-
-    const bool aod = hpi_v2_aod_get();
-    move_button(page, aod ? "AOD on" : "AOD off", &HPI_FONT_LABEL,
-                146, 51, 68, -31, aod ? MOVE_ICE : MOVE_PANEL,
-                aod ? MOVE_DARK_INK : MOVE_TEXT, aod_toggle, NULL);
-    move_button(page, "Faces", &HPI_FONT_LABEL, 146, 51, 68, 29,
-                MOVE_PANEL, MOVE_TEXT, open_panel_link, (void *)(intptr_t)SCR_SPL_FACE_PICKER);
-    move_button(page, "Settings", &HPI_FONT_LABEL, 146, 51, 68, 89,
-                MOVE_BLUE, MOVE_DARK_INK, open_panel_link, (void *)(intptr_t)SCR_SPL_SETTINGS);
-
-    move_button(page, "Close", &HPI_FONT_LABEL, 93, 41, -54, 142,
-                MOVE_PANEL, MOVE_TEXT, close_panel, NULL);
-    move_button(page, "Power", &HPI_FONT_LABEL, 93, 41, 54, 142,
-                MOVE_INSET, MOVE_PINK, power_open, page);
 
     hpi_disp_set_curr_screen(SCR_SPL_PULLDOWN);
     hpi_show_screen(page, dir);

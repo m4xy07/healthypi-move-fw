@@ -24,6 +24,7 @@ lv_subject_t subj_hr, subj_spo2, subj_ecg, subj_temp, subj_bp,
 lv_subject_t subj_hr_resting, subj_hr_min, subj_hr_max, subj_temp_dev;
 lv_subject_t subj_batt_charging;
 lv_subject_t subj_watch_minute;
+lv_subject_t subj_short_date;
 
 /* current + previous string storage per string subject */
 #define SUBJ_STR_LEN 16
@@ -31,6 +32,7 @@ lv_subject_t subj_watch_minute;
 DEF_STR_SUBJ(hr); DEF_STR_SUBJ(spo2); DEF_STR_SUBJ(ecg); DEF_STR_SUBJ(temp);
 DEF_STR_SUBJ(bp); DEF_STR_SUBJ(hrv); DEF_STR_SUBJ(gsr); DEF_STR_SUBJ(steps);
 DEF_STR_SUBJ(time); DEF_STR_SUBJ(ampm); DEF_STR_SUBJ(date);
+DEF_STR_SUBJ(short_date);
 DEF_STR_SUBJ(hr_min); DEF_STR_SUBJ(hr_max);
 static char act_cur[28]; static char act_prv[28];   /* "3.1 MI . 412 KCAL" */
 static char temp_dev_cur[24]; static char temp_dev_prv[24];   /* "+0.3\xB0 baseline" */
@@ -49,6 +51,7 @@ void hpi_ui_subjects_init(void)
     lv_subject_init_string(&subj_time, time_cur, time_prv, SUBJ_STR_LEN, "00:00");
     lv_subject_init_string(&subj_ampm, ampm_cur, ampm_prv, SUBJ_STR_LEN, "");
     lv_subject_init_string(&subj_date, date_cur, date_prv, SUBJ_STR_LEN, "---  --- --");
+    lv_subject_init_string(&subj_short_date, short_date_cur, short_date_prv, SUBJ_STR_LEN, "--- --");
     lv_subject_init_int(&subj_batt, 0);
     lv_subject_init_int(&subj_batt_charging, 0);
     lv_subject_init_int(&subj_stress, 0);
@@ -243,6 +246,8 @@ void hpi_ui_subj_set_time(struct tm t)
     int mo = (t.tm_mon >= 0 && t.tm_mon < 12) ? t.tm_mon : 0;
     snprintf(b, sizeof(b), "%s, %s %d", dow[wd], mon[mo], t.tm_mday);   /* e.g. "FRI, FEB 2" */
     lv_subject_copy_string(&subj_date, b);
+    snprintf(b, sizeof(b), "%s %d", dow[wd], t.tm_mday);
+    lv_subject_copy_string(&subj_short_date, b);
 
     if (t.tm_sec >= 0 && t.tm_sec < 60) {
         lv_subject_set_int(&subj_sec, t.tm_sec);   /* minimal-face seconds progress */

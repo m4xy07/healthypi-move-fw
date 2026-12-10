@@ -1518,8 +1518,7 @@ static void st_ecg_complete_entry(void *o)
 
     ecg_complete_entry_ms = k_uptime_get_32();
 
-    // Stop recording - this is the successful completion path
-    hpi_data_set_ecg_record_active(false);
+    bool recording_saved = hpi_data_set_ecg_record_active(false);
 
     // Only stop timer if GSR is also not active
     if (!get_gsr_active()) {
@@ -1549,7 +1548,8 @@ static void st_ecg_complete_entry(void *o)
             .ts_complete = hw_get_sys_time_ts(),
             .status = HPI_ECG_STATUS_COMPLETE,
             .hr = get_ecg_hr(),
-            .progress_timer = 0};
+            .progress_timer = 0,
+            .recording_saved = recording_saved};
         zbus_chan_pub(&ecg_stat_chan, &done_stat, K_NO_WAIT);
     }
 }

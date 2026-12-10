@@ -64,14 +64,14 @@ static lv_obj_t *build_picker(lv_obj_t **scr_out, const char *title,
     lv_obj_set_style_text_font(roller, &inter_move_29, 0);
     lv_obj_set_style_text_color(roller, lv_color_hex(MOVE_MUTED), 0);
     lv_obj_set_style_text_line_space(roller, 14, 0);
-    lv_obj_set_style_bg_color(roller, lv_color_hex(MOVE_ICE), LV_PART_SELECTED);
-    lv_obj_set_style_text_color(roller, lv_color_hex(MOVE_DARK_INK), LV_PART_SELECTED);
+    lv_obj_set_style_bg_color(roller, lv_color_hex(MOVE_BLUE), LV_PART_SELECTED);
+    lv_obj_set_style_text_color(roller, lv_color_hex(MOVE_ON_BLUE), LV_PART_SELECTED);
     lv_roller_set_visible_row_count(roller, 4);
     lv_roller_set_options(roller, options, LV_ROLLER_MODE_NORMAL);
     lv_obj_add_event_cb(roller, cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_roller_set_selected(roller, sel, LV_ANIM_OFF);
     move_button(scr, "Done", &HPI_FONT_LABEL, 97, 40, 0, 142,
-                MOVE_ICE, MOVE_DARK_INK, profile_back, NULL);
+                MOVE_BLUE, MOVE_ON_BLUE, profile_back, NULL);
 
     *scr_out = scr;
     return roller;

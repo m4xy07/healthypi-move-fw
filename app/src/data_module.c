@@ -235,8 +235,9 @@ void send_data_text_1(int32_t in_sample)
     send_usb_cdc(data, strlen(data));
 }
 
-void hpi_data_set_ecg_record_active(bool active)
+bool hpi_data_set_ecg_record_active(bool active)
 {
+    bool saved = false;
     k_mutex_lock(&mutex_is_ecg_record_active, K_FOREVER);
     is_ecg_record_active = active;
 
@@ -260,19 +261,24 @@ void hpi_data_set_ecg_record_active(bool active)
     {
         // Stopping recording - finalize (data already streamed). Mutex is held,
         // so no new session can start until this one is closed.
-        hpi_hs_rec_stop((uint32_t)s_ecg_rid);
+        int rc = hpi_hs_rec_stop((uint32_t)s_ecg_rid);
         if (ecg_cancellation) {
             // user cancelled / lead-off abort → drop the capture, don't keep it
             hpi_hs_rec_ack((uint32_t)s_ecg_rid);
             LOG_INF("ECG record %d cancelled + dropped", s_ecg_rid);
-        } else {
+        } else if (rc == 0 && ecg_record_counter != 0) {
+            saved = true;
             LOG_INF("ECG record %d stored (%u samples, %.1fs @ %dHz)", s_ecg_rid,
                     ecg_record_counter, (float)ecg_record_counter / (float)HS_ECG_RATE_HZ,
                     HS_ECG_RATE_HZ);
+        } else {
+            LOG_WRN("ECG record %d was not saved (status %d, samples %u)",
+                    s_ecg_rid, rc, ecg_record_counter);
         }
         s_ecg_rid = 0;
     }
     k_mutex_unlock(&mutex_is_ecg_record_active);
+    return saved;
 }
 
 void hpi_data_set_gsr_record_active(bool active)

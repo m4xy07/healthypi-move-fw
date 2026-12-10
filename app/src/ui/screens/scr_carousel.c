@@ -212,12 +212,6 @@ static void face_hold_cb(lv_event_t *event)
     hpi_load_scr_spl(SCR_SPL_FACE_PICKER, SCROLL_UP, SCR_HOME, 0, 0, 0);
 }
 
-static void metrics_click_cb(lv_event_t *event)
-{
-    ARG_UNUSED(event);
-    hpi_load_scr_spl(SCR_SPL_METRICS, SCROLL_UP, 0, 0, 0, 0);
-}
-
 static void populate_home_tile(lv_obj_t *tile)
 {
     built_face = hpi_v2_face_get();
@@ -228,8 +222,6 @@ static void populate_home_tile(lv_obj_t *tile)
     lv_obj_clear_flag(face, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(face, face_hold_cb, LV_EVENT_LONG_PRESSED, NULL);
     hpi_face_build_layout(face, built_face);
-    move_button(face, "Metrics", &HPI_FONT_LABEL, 107, 40, 0, 145,
-                MOVE_PANEL, MOVE_TEXT, metrics_click_cb, NULL);
     lv_obj_t *clock_hint = move_label(face, "", &HPI_FONT_LABEL, MOVE_ORANGE,
                                       LV_ALIGN_CENTER, 0, -161);
     lv_subject_add_observer_obj(&subj_watch_minute, home_timevalid_cb, clock_hint, NULL);
@@ -274,11 +266,7 @@ static void carousel_ensure_tile(int tile_idx)
 static lv_obj_t *carousel_make_tile(int i)
 {
     lv_obj_t *tile = lv_tileview_add_tile(carousel_tv, i, 0, LV_DIR_HOR);
-    static const uint32_t metric_backdrops[] = {
-        MOVE_BG, 0x160C19, 0x101126, 0x08172C, 0x101728,
-        0x1B1017, 0x0A1814, 0x13152A, 0x08191A,
-    };
-    lv_obj_set_style_bg_color(tile, lv_color_hex(metric_backdrops[i]), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(tile, lv_color_hex(MOVE_BG), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
     carousel_tiles[i] = tile;

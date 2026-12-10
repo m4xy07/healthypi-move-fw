@@ -92,6 +92,8 @@ int hpi_hs_series(uint8_t type, int64_t from, int64_t to,
  *   HPI_HS_T_SKIN_TEMP   last 7 days, daily   (n = 7)
  *   HPI_HS_T_SPO2        last 7 days, daily   (n = 7)
  *   HPI_HS_T_HRV_RMSSD   last 50 min, 5-min   (n = 10) — stress history bars
+ *   HPI_HS_T_HRV_SDNN    last 50 min, 5-min   (n = 10)
+ *   HPI_HS_T_BP_SYS/DIA  7 UTC calendar days  (n = 7) — current day included
  *
  * Returns 0, -EINVAL (null out), or -ENOENT (no trend kept for `type`).
  * A never-yet-computed trend returns valid == 0 - render "no data", not zeros.

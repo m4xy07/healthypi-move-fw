@@ -60,7 +60,8 @@ struct tm hpi_sys_get_current_time(void);
 void hpi_sys_set_utc_offset(int32_t offset_sec);
 int32_t hpi_sys_get_utc_offset(void);
 
-void hpi_data_set_ecg_record_active(bool active);
+/* Returns whether stopping finalized a non-cancelled capture. */
+bool hpi_data_set_ecg_record_active(bool active);
 void hpi_data_reset_ecg_record_buffer(void);
 bool hpi_data_is_ecg_record_active(void);
 

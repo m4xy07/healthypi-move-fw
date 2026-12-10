@@ -243,6 +243,7 @@ struct hpi_ecg_status_t
     uint8_t status;
     uint16_t progress_timer;
     uint8_t hr;
+    bool recording_saved;
 };
 
 struct hpi_ecg_lead_on_off_t

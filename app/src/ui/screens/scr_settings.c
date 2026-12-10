@@ -7,6 +7,7 @@
 #include "ui/move_ui.h"
 #include "ui/hpi_r0_theme.h"
 #include "ui/hpi_surface.h"
+#include "ui/hpi_ui_subjects.h"
 #include "hpi_user_settings_api.h"
 #include "hpi_watch_faces.h"
 #include "ble_module.h"
@@ -20,8 +21,9 @@ static void open_settings(enum move_settings_page page)
     hpi_load_scr_spl(SCR_SPL_SETTINGS, SCROLL_NONE, settings_return, page, 0, 0);
 }
 
-enum row_id { ROW_BRIGHT, ROW_AOD, ROW_AOD_STYLE, ROW_AOD_LEVEL, ROW_FACE, ROW_UNITS, ROW_TIMEFMT, ROW_ACCENT, ROW_MOTIF,
-              ROW_SLEEP, ROW_HEIGHT, ROW_WEIGHT, ROW_HAND, ROW_BT, ROW_ABOUT, ROW_ERASE };
+enum row_id { ROW_BRIGHT, ROW_AOD_STYLE, ROW_AOD_LEVEL, ROW_FACE, ROW_UNITS, ROW_TIMEFMT,
+              ROW_ACCENT, ROW_MOTIF, ROW_SLEEP, ROW_HEIGHT, ROW_WEIGHT, ROW_HAND, ROW_BT,
+              ROW_BATT, ROW_ABOUT, ROW_POWER, ROW_ERASE };
 
 /* ---- "Erase data": the only on-watch way to delete stored health data -------
  *
@@ -52,8 +54,8 @@ static lv_obj_t     *s_erase_val;    /* value label of the erase row (NULL when 
 static lv_timer_t   *s_erase_timer;
 static int           s_erase_ticks;
 
-static const char *const accent_name[4] = {"Ice", "Blue", "Lime", "Violet"};
-static const char *const aod_names[HPI_AOD_COUNT] = {"Clock", "Analog", "Status", "Match"};
+static const char *const accent_name[4] = {"Blue", "Ice", "Mint", "Violet"};
+static const char *const aod_names[HPI_AOD_COUNT] = {"Digital", "Analog", "Status", "Match"};
 
 /* P1-2: sleep-timeout choices, in seconds. Cycled in place like the other
  * toggles rather than pushing a picker screen - the old
@@ -63,10 +65,10 @@ static const char *const aod_names[HPI_AOD_COUNT] = {"Clock", "Analog", "Status"
 static const uint8_t sleep_choice[] = {10, 15, 30, 60, 120};
 
 /* set a row's value text + accent/muted color */
-static void row_val(lv_obj_t *val, const char *text, bool active)
+static void row_val(lv_obj_t *val, const char *text)
 {
     lv_label_set_text(val, text);
-    lv_obj_set_style_text_color(val, lv_color_hex(active ? MOVE_ICE : MOVE_MUTED), 0);
+    lv_obj_set_style_text_color(val, lv_color_hex(MOVE_MUTED), 0);
 }
 
 /* refresh a value label from live state */
@@ -76,29 +78,28 @@ static void row_refresh(lv_obj_t *val, enum row_id id)
     switch (id) {
     case ROW_BRIGHT:
         snprintf(b, sizeof(b), "%d%%", hpi_disp_get_brightness());
-        row_val(val, b, true);
+        row_val(val, b);
         break;
-    case ROW_AOD:    row_val(val, hpi_v2_aod_get() ? "On" : "Off", hpi_v2_aod_get()); break;
-    case ROW_AOD_STYLE: row_val(val, aod_names[hpi_aod_style_get()], true); break;
-    case ROW_AOD_LEVEL: row_val(val, hpi_aod_brighter() ? "Low" : "Dim", true); break;
-    case ROW_FACE:   row_val(val, hpi_face_name(hpi_v2_face_get()), true); break;
-    case ROW_UNITS:  row_val(val, hpi_user_settings_get_temp_unit() ? "\xC2\xB0" "F" : "\xC2\xB0" "C", true); break;
-    case ROW_TIMEFMT:row_val(val, hpi_user_settings_get_time_format() ? "12 h" : "24 h", true); break;
-    case ROW_ACCENT: row_val(val, accent_name[hpi_accent_get() & 3], true); break;
-    case ROW_MOTIF:  row_val(val, hpi_v2_motif_get() ? "On" : "Off", hpi_v2_motif_get()); break;
+    case ROW_AOD_STYLE: row_val(val, hpi_v2_aod_get() ? "On" : "Off"); break;
+    case ROW_AOD_LEVEL: row_val(val, hpi_aod_brighter() ? "Low" : "Dim"); break;
+    case ROW_FACE:   row_val(val, hpi_face_name(hpi_v2_face_get())); break;
+    case ROW_UNITS:  row_val(val, hpi_user_settings_get_temp_unit() ? "\xC2\xB0" "F" : "\xC2\xB0" "C"); break;
+    case ROW_TIMEFMT:row_val(val, hpi_user_settings_get_time_format() ? "12 h" : "24 h"); break;
+    case ROW_ACCENT: row_val(val, accent_name[hpi_accent_get() & 3]); break;
+    case ROW_MOTIF:  row_val(val, hpi_v2_motif_get() ? "On" : "Off"); break;
     case ROW_SLEEP:
         snprintf(b, sizeof(b), "%d s", hpi_user_settings_get_sleep_timeout());
-        row_val(val, b, true);
+        row_val(val, b);
         break;
-    case ROW_HEIGHT: snprintf(b, sizeof(b), "%d cm", hpi_user_settings_get_height()); row_val(val, b, false); break;
-    case ROW_WEIGHT: snprintf(b, sizeof(b), "%d kg", hpi_user_settings_get_weight()); row_val(val, b, false); break;
-    case ROW_HAND:   row_val(val, hpi_user_settings_get_hand_worn() ? "Right" : "Left", true); break;
+    case ROW_HEIGHT: snprintf(b, sizeof(b), "%d cm", hpi_user_settings_get_height()); row_val(val, b); break;
+    case ROW_WEIGHT: snprintf(b, sizeof(b), "%d kg", hpi_user_settings_get_weight()); row_val(val, b); break;
+    case ROW_HAND:   row_val(val, hpi_user_settings_get_hand_worn() ? "Right" : "Left"); break;
     /* A4: live link state, not a toggle. An advertising on/off control is out of
      * scope on purpose — turning the radio off would strand the mobile app and,
      * with it, the only OTA path back. */
-    case ROW_BT:     row_val(val, hpi_ble_is_connected() ? "Linked" : "Ready",
-                             hpi_ble_is_connected()); break;
-    case ROW_ABOUT:  row_val(val, APP_VERSION_STRING, false); break;
+    case ROW_BT:     row_val(val, hpi_ble_is_connected() ? "Connected" : "Ready"); break;
+    case ROW_BATT:   hpi_ui_bind_batt_pct(val); break;
+    case ROW_ABOUT:  row_val(val, APP_VERSION_STRING); break;
     case ROW_ERASE:
         switch (s_erase_ui) {
         case ERASE_ARMED:   lv_label_set_text(val, "Confirm");   break;
@@ -200,7 +201,6 @@ static void row_click_cb(lv_event_t *e)
 
     switch (id) {
     case ROW_BRIGHT: open_settings(MOVE_SET_BRIGHTNESS); return;
-    case ROW_AOD:    hpi_v2_aod_set(!hpi_v2_aod_get()); break;
     case ROW_AOD_STYLE: open_settings(MOVE_SET_AOD); return;
     case ROW_AOD_LEVEL: hpi_aod_set_brighter(!hpi_aod_brighter()); break;
     case ROW_FACE:   hpi_load_scr_spl(SCR_SPL_FACE_PICKER, SCROLL_NONE, SCR_SPL_SETTINGS, settings_return, 0, 0); return;
@@ -222,6 +222,7 @@ static void row_click_cb(lv_event_t *e)
     case ROW_HAND:   hpi_user_settings_set_hand_worn(hpi_user_settings_get_hand_worn() ? 0 : 1); break;
     case ROW_HEIGHT: hpi_load_scr_spl(SCR_SPL_HEIGHT_SELECT, SCROLL_UP, SCR_SPL_SETTINGS, 0, 0, 0); return;
     case ROW_WEIGHT: hpi_load_scr_spl(SCR_SPL_WEIGHT_SELECT, SCROLL_UP, SCR_SPL_SETTINGS, 0, 0, 0); return;
+    case ROW_POWER:  hpi_power_dialog_open(); return;
     case ROW_ERASE:  erase_row_clicked(val); return;
     default: return;   /* bt/about not clickable here */
     }
@@ -250,6 +251,9 @@ static void settings_deleted_cb(lv_event_t *e)
 
 void gesture_down_scr_settings(void)
 {
+    if (hpi_power_dialog_close()) {
+        return;
+    }
     switch (settings_page) {
     case MOVE_SET_ROOT:
         hpi_load_scr_spl(settings_return, SCROLL_NONE, 0, 0, 0, 0);
@@ -276,21 +280,31 @@ static void category_clicked(lv_event_t *event)
 }
 
 static void category(lv_obj_t *screen, enum move_settings_page page,
-                     const char *title, const char *hint, uint32_t color, int y)
+                     const char *title, const char *icon, int y)
 {
-    lv_obj_t *card = move_button(screen, NULL, NULL, 272, 65, 0, y,
-                                MOVE_PANEL, MOVE_TEXT, category_clicked, (void *)(intptr_t)page);
-    move_box(card, 5, 37, -119, 0, 2, color);
-    move_label(card, title, &inter_move_29, MOVE_TEXT, LV_ALIGN_LEFT_MID, 34, -13);
-    move_label(card, hint, &HPI_FONT_LABEL, MOVE_MUTED, LV_ALIGN_LEFT_MID, 34, 16);
-    move_label(card, ">", &HPI_FONT_LABEL, color, LV_ALIGN_RIGHT_MID, -18, 0);
+    lv_obj_t *entry = move_button(screen, NULL, NULL, 320, 62, 0, y,
+                                 MOVE_BG, MOVE_TEXT, category_clicked, (void *)(intptr_t)page);
+    lv_obj_set_style_radius(entry, 0, 0);
+    move_label(entry, icon, &symbols_move_38, MOVE_TEXT, LV_ALIGN_LEFT_MID, 14, -1);
+    move_label(entry, title, &inter_move_29, MOVE_TEXT, LV_ALIGN_LEFT_MID, 83, 0);
+    move_label(entry, MOVE_ICON_CHEVRON_RIGHT, &symbols_move_38, MOVE_TEXT, LV_ALIGN_RIGHT_MID, -8, 0);
+    move_rule(entry, 319, 0, 29);
 }
 
 static lv_obj_t *row(lv_obj_t *list, const char *label, enum row_id id, bool tappable)
 {
-    lv_obj_t *entry = move_box(list, 273, 51, 0, 0, 10, MOVE_PANEL);
+    const int height = settings_page == MOVE_SET_PROFILE ? 52 : 62;
+    lv_obj_t *entry = move_box(list, 319, height, 0, 0, 0, MOVE_BG);
+    const char *icon = NULL;
+    if (id == ROW_BT) icon = SYM_BLUETOOTH;
+    if (id == ROW_ABOUT) icon = "\xEE\x8C\xA2";
+    if (icon != NULL) {
+        move_label(entry, icon, &symbols_move_38, MOVE_TEXT, LV_ALIGN_LEFT_MID, 9, 0);
+    } else if (id == ROW_BATT) {
+        move_battery(entry, -132, 0);
+    }
     move_label(entry, label, &HPI_FONT_LABEL, id == ROW_ERASE ? MOVE_PINK : MOVE_TEXT,
-               LV_ALIGN_LEFT_MID, 13, 0);
+               LV_ALIGN_LEFT_MID, icon == NULL && id != ROW_BATT ? 14 : 60, 0);
     lv_obj_t *value = move_label(entry, "", &HPI_FONT_LABEL, MOVE_MUTED, LV_ALIGN_RIGHT_MID, -13, 0);
     row_refresh(value, id);
     if (tappable) {
@@ -299,6 +313,7 @@ static lv_obj_t *row(lv_obj_t *list, const char *label, enum row_id id, bool tap
         lv_obj_set_user_data(entry, (void *)(intptr_t)id);
         lv_obj_add_event_cb(entry, row_click_cb, LV_EVENT_CLICKED, value);
     }
+    move_rule(entry, 318, 0, height / 2 - 2);
     return value;
 }
 
@@ -309,24 +324,40 @@ static void select_aod(lv_event_t *event)
     open_settings(MOVE_SET_AOD);
 }
 
+static void toggle_aod(lv_event_t *event)
+{
+    ARG_UNUSED(event);
+    hpi_v2_aod_set(!hpi_v2_aod_get());
+    open_settings(MOVE_SET_AOD);
+}
+
 static void build_aod(lv_obj_t *page)
 {
-    lv_obj_t *aod = move_list(page, 281, 54, 99);
-    row(aod, "Always-on", ROW_AOD, true);
+    const bool on = hpi_v2_aod_get();
+    lv_obj_t *toggle = move_button(page, NULL, NULL, 189, 53, 0, -76,
+                                  on ? MOVE_BLUE : MOVE_LINE, MOVE_TEXT, toggle_aod, NULL);
+    move_label(toggle, on ? "On" : "Off", &inter_move_29, MOVE_TEXT, LV_ALIGN_CENTER,
+               on ? -49 : 49, 0);
+    move_box(toggle, 38, 38, on ? 66 : -66, 0, LV_RADIUS_CIRCLE, MOVE_TEXT);
     for (int style = 0; style < HPI_AOD_COUNT; style++) {
         bool selected = hpi_aod_style_get() == style;
-        move_button(page, aod_names[style], &HPI_FONT_LABEL, 128, 44,
-                    style % 2 ? 69 : -69, -15 + (style / 2) * 51,
-                    selected ? MOVE_ICE : MOVE_PANEL, selected ? MOVE_DARK_INK : MOVE_TEXT,
+        int x = style % 2 ? 82 : -82, y = -16 + (style / 2) * 45;
+        const lv_font_t *font = style < 2 ? &inter_move_29 : &HPI_FONT_LABEL;
+        move_button(page, aod_names[style], font, 142, 40,
+                    x, y, MOVE_BG, selected ? MOVE_TEXT : MOVE_MUTED,
                     select_aod, (void *)(intptr_t)style);
+        if (selected) {
+            move_box(page, 124, 5, x, y + 21, 2, MOVE_BLUE);
+        }
     }
-    lv_obj_t *level = move_list(page, 281, 54, 259);
+    move_rule(page, 310, 0, 63);
+    lv_obj_t *level = move_list(page, 325, 63, 260);
     row(level, "Sleep brightness", ROW_AOD_LEVEL, true);
 }
 
 static void build_brightness(lv_obj_t *page)
 {
-    lv_obj_t *value = move_label(page, "", &HPI_FONT_HERO, MOVE_ICE, LV_ALIGN_CENTER, 0, -12);
+    lv_obj_t *value = move_label(page, "", &inter_move_112, MOVE_TEXT, LV_ALIGN_CENTER, 0, -12);
     move_brightness(page, 225, 17, 0, 57, value);
     move_label(page, "Dim", &HPI_FONT_LABEL, MOVE_MUTED, LV_ALIGN_CENTER, -103, 92);
     move_label(page, "Bright", &HPI_FONT_LABEL, MOVE_MUTED, LV_ALIGN_CENTER, 96, 92);
@@ -334,12 +365,13 @@ static void build_brightness(lv_obj_t *page)
 
 static void build_settings_list(lv_obj_t *page)
 {
-    lv_obj_t *list = move_list(page, 281, 215, 96);
+    lv_obj_t *list = move_list(page, 326, settings_page == MOVE_SET_PROFILE ? 209 : 186, 95);
+    lv_obj_set_style_pad_row(list, 0, 0);
     if (settings_page == MOVE_SET_DISPLAY) {
         row(list, "Watch face", ROW_FACE, true);
         row(list, "Always-on", ROW_AOD_STYLE, true);
-        row(list, "Brightness", ROW_BRIGHT, true);
         row(list, "Sleep after", ROW_SLEEP, true);
+        row(list, "Brightness", ROW_BRIGHT, true);
         row(list, "Clock format", ROW_TIMEFMT, true);
         row(list, "Accent", ROW_ACCENT, true);
         row(list, "Orbit rim", ROW_MOTIF, true);
@@ -350,7 +382,9 @@ static void build_settings_list(lv_obj_t *page)
         row(list, "Weight", ROW_WEIGHT, true);
     } else {
         row(list, "Bluetooth", ROW_BT, false);
+        row(list, "Battery", ROW_BATT, false);
         row(list, "Firmware", ROW_ABOUT, false);
+        row(list, "Power off", ROW_POWER, true);
         s_erase_ui = (hpi_storage_erase_state() == HPI_STORAGE_ERASE_IDLE) ? ERASE_IDLE : ERASE_RUNNING;
         s_erase_ticks = 0;
         s_erase_val = row(list, "Stored data", ROW_ERASE, true);
@@ -376,9 +410,9 @@ void draw_scr_settings(enum scroll_dir dir, uint32_t arg1, uint32_t arg2, uint32
     lv_obj_add_event_cb(page, settings_deleted_cb, LV_EVENT_DELETE, NULL);
     move_screen_title(page, headings[settings_page]);
     if (settings_page == MOVE_SET_ROOT) {
-        category(page, MOVE_SET_DISPLAY, "Display", "Faces and sleep", MOVE_BLUE, -61);
-        category(page, MOVE_SET_PROFILE, "Profile", "Wrist and units", MOVE_GREEN, 12);
-        category(page, MOVE_SET_DEVICE, "Device", "Bluetooth and data", MOVE_ICE, 85);
+        category(page, MOVE_SET_DISPLAY, "Display", SYM_BRIGHT_HI, -75);
+        category(page, MOVE_SET_PROFILE, "Profile", MOVE_ICON_PERSON, -12);
+        category(page, MOVE_SET_DEVICE, "Device", SYM_WATCH, 51);
     } else if (settings_page == MOVE_SET_AOD) {
         build_aod(page);
     } else if (settings_page == MOVE_SET_BRIGHTNESS) {
@@ -386,8 +420,8 @@ void draw_scr_settings(enum scroll_dir dir, uint32_t arg1, uint32_t arg2, uint32
     } else {
         build_settings_list(page);
     }
-    move_button(page, "Back", &HPI_FONT_LABEL, 92, 40, 0, 142,
-                MOVE_INSET, MOVE_MUTED, back_clicked, NULL);
+    move_button(page, SYM_BACK, &symbols_move_38, 92, 46, 0, 137,
+                MOVE_BG, MOVE_TEXT, back_clicked, NULL);
     hpi_disp_set_curr_screen(SCR_SPL_SETTINGS);
     hpi_show_screen(page, dir);
 }
