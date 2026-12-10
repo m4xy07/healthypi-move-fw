@@ -32,6 +32,8 @@ extern lv_subject_t subj_hr_resting, subj_hr_min, subj_hr_max, subj_temp_dev;
 
 /* 0/1 — home/status battery icon tint (nPM1300 charging flag). */
 extern lv_subject_t subj_batt_charging;
+/* Minute of local day, or -1 until the watch clock has been set. */
+extern lv_subject_t subj_watch_minute;
 
 void hpi_ui_subjects_init(void);
 

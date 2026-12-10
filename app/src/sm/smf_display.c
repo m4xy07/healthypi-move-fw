@@ -322,6 +322,8 @@ static const screen_func_table_entry_t screen_func_table[] = {
     [SCR_SPL_HEIGHT_SELECT] = {draw_scr_height_select, gesture_down_scr_height_select},
     [SCR_SPL_WEIGHT_SELECT] = {draw_scr_weight_select, gesture_down_scr_weight_select},
     [SCR_SPL_SETTINGS] = {draw_scr_settings, gesture_down_scr_settings},         /* P6 v2 */
+    [SCR_SPL_FACE_PICKER] = {draw_scr_face_picker, gesture_down_scr_face_picker},
+    [SCR_SPL_METRICS] = {draw_scr_metrics, gesture_down_scr_metrics},
 
 };
 
@@ -641,7 +643,11 @@ void disp_screen_event(lv_event_t *e)
         lv_indev_wait_release(lv_indev_get_act());
         printk("Up at %d\n", curr_screen);
 
-        if (curr_screen == SCR_SPL_PULLDOWN)
+        if (curr_screen == SCR_HOME && hpi_carousel_curr_screen() == SCR_HOME)
+        {
+            hpi_load_scr_spl(SCR_SPL_METRICS, SCROLL_UP, 0, 0, 0, 0);
+        }
+        else if (curr_screen == SCR_SPL_PULLDOWN)
         {
             hpi_load_screen(SCR_HOME, SCROLL_UP);
         }
@@ -1458,7 +1464,8 @@ static void st_display_active_exit(void *o)
  * AOD bank 0x4A then AODMON. Not persisted into user brightness settings.
  * Tunable after PPK — start conservative for readable dim glyphs.
  */
-#define HPI_AOD_BRIGHTNESS_RAW  18
+#define HPI_AOD_DIM_RAW  18
+#define HPI_AOD_LOW_RAW  36
 
 /* Host loop sleep while AOD is showing (ms). Active UI uses 20 ms. */
 #define HPI_AOD_HOST_SLEEP_MS   200
@@ -1494,6 +1501,7 @@ static void st_display_sleep_entry(void *o)
     s_sleep_aod_hw = false;
 
     if (s_sleep_is_aod) {
+        const uint8_t aod_brightness = hpi_aod_brighter() ? HPI_AOD_LOW_RAW : HPI_AOD_DIM_RAW;
         LOG_INF("Sleep: entering AOD face");
         hpi_v2_aod_enter();
         /* Push the face into GRAM before switching panel power mode. */
@@ -1501,7 +1509,7 @@ static void st_display_sleep_entry(void *o)
 
         if (display_dev && device_is_ready(display_dev)) {
 #if IS_ENABLED(CONFIG_HPI_SH8601_HW_AOD)
-            int aod_rc = sh8601_aod_enter(display_dev, HPI_AOD_BRIGHTNESS_RAW);
+            int aod_rc = sh8601_aod_enter(display_dev, aod_brightness);
 
             if (aod_rc == 0) {
                 s_sleep_aod_hw = true;
@@ -1509,10 +1517,10 @@ static void st_display_sleep_entry(void *o)
             } else {
                 LOG_WRN("Sleep: HW AOD enter failed (%d); soft dim fallback",
                         aod_rc);
-                display_set_brightness(display_dev, HPI_AOD_BRIGHTNESS_RAW);
+                display_set_brightness(display_dev, aod_brightness);
             }
 #else
-            display_set_brightness(display_dev, HPI_AOD_BRIGHTNESS_RAW);
+            display_set_brightness(display_dev, aod_brightness);
             LOG_INF("Sleep: soft AOD (CONFIG_HPI_SH8601_HW_AOD=n)");
 #endif
         }
@@ -1742,9 +1750,7 @@ static void hpi_disp_push_subjects(void)
     }
 
     if (s_sleep_is_aod) {
-        /* AOD face: time, date (via subj_time path), HR only — skip trends. */
-        hpi_ui_subj_set_hr(m_disp_hr);
-        hpi_ui_subj_set_time(m_disp_sys_time);
+        hpi_v2_aod_update(m_disp_sys_time, m_disp_batt_level, m_disp_batt_charging);
         return;
     }
 
@@ -1923,6 +1929,7 @@ void smf_display_thread(void)
         hpi_disp_dfu_tick();        /* firmware-update modal (LVGL thread) */
 
         hpi_disp_push_subjects();   /* P6 step A: refresh UI subjects (LVGL thread) */
+        hpi_carousel_refresh_face();
 
         /* Skip active-only monitors while AOD face is up (power + no widgets). */
         if (!s_sleep_is_aod) {

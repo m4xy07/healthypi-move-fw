@@ -146,6 +146,8 @@ enum hpi_disp_spl_screens
 
     SCR_SPL_SETTINGS,      /* P6 v2: scrollable settings screen */
     SCR_SPL_BLE,
+    SCR_SPL_FACE_PICKER,
+    SCR_SPL_METRICS,
 
     SCR_SPL_LIST_END,      /* keep last — every SPL id must sort below it */
 };
@@ -247,12 +249,21 @@ void draw_scr_carousel(enum scroll_dir m_scroll_dir);
 void hpi_carousel_show(int scr, enum scroll_dir dir);
 void hpi_carousel_step(int dir);   /* instant one-step tile change (+1 next / -1 prev) */
 int  hpi_carousel_curr_screen(void);   /* screen id of the active tile (SCR_HOME if none) */
-void hpi_home_set_face(int face);  /* 0 = Digital (default), 1 = Minimal; next carousel rebuild */
+void hpi_carousel_refresh_face(void);
+void hpi_face_build_layout(lv_obj_t *parent, int face);
+void hpi_face_build_analog(lv_obj_t *parent, bool sleeping);
+void hpi_face_build_split(lv_obj_t *parent, bool sleeping);
+struct tm;
+void hpi_v2_aod_update(struct tm time, int battery, bool charging);
 void hpi_carousel_rebuild(void);   /* drop the cached carousel so it rebuilds (face/accent change) */
 
 /* v2 scrollable settings screen */
 void draw_scr_settings(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4);
 void gesture_down_scr_settings(void);
+void draw_scr_face_picker(enum scroll_dir dir, uint32_t back, uint32_t a2, uint32_t a3, uint32_t a4);
+void gesture_down_scr_face_picker(void);
+void draw_scr_metrics(enum scroll_dir dir, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4);
+void gesture_down_scr_metrics(void);
 void draw_scr_spo2_result(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4);
 void gesture_down_scr_spo2_result(void);
 void hpi_hr_monitor_into(lv_obj_t *parent);   /* build HR monitor into a carousel tile */

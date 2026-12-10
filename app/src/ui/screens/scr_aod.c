@@ -1,151 +1,137 @@
-/*
- * HealthyPi Move — v2 AOD (always-on) face (the v2 design system)
- *
- * SPDX-License-Identifier: MIT
- * Copyright (c) 2025 Protocentral Electronics
- *
- * Dim always-on watch face: pure-black AMOLED background with dim time, date,
- * heart+HR, and a "TAP TO WAKE" hint. Reuses the hero/small-numeral/label bins
- * in dim colors (no extra fonts). Tap anywhere wakes to Home.
- *
- * How it is used
- * --------------
- * Settings → Always-on (ROW_AOD) toggles the persisted flag via
- * hpi_v2_aod_get/set() (settings key hpiui/aod; default ON for new devices).
- * When the flag is ON, the display SMF sleep path paints this face then:
- *
- *  - CONFIG_HPI_SH8601_HW_AOD=y (default): sh8601_aod_enter() → AOD brightness
- *    0x4A + AODMON 0x49 (native panel AOD). On failure, soft-dims normal mode.
- *  - CONFIG_HPI_SH8601_HW_AOD=n: software dim of normal brightness only.
- *
- * Host loop is throttled while AOD is up. Touch or crown wakes the SMF;
- * sleep_exit leaves AOD (AODMOFF if HW) and lands on Home.
- *
- * Enable / wire-up map
- * --------------------
- *  - Toggle UI:     scr_settings.c ROW_AOD → hpi_v2_aod_set()
- *  - Persistence:   hpi_v2_widgets.c settings "hpiui/aod" (default 1)
- *  - Kconfig:       CONFIG_HPI_SH8601_HW_AOD (app/Kconfig + prj.conf)
- *  - Enter:         smf_display.c st_display_sleep_entry
- *  - Exit / wake:   st_display_sleep_exit
- *  - Driver API:    sh8601_aod_enter/exit (display_sh8601.c)
- *  - Face build:    this file (hpi_v2_aod_enter / _exit)
- */
-
+/* SPDX-License-Identifier: MIT */
 #include <zephyr/kernel.h>
 #include <lvgl.h>
 
-#include "ui/move_ui.h"
+#include "hpi_sys.h"
+#include "hpi_watch_faces.h"
 #include "ui/hpi_r0_theme.h"
 #include "ui/hpi_ui_subjects.h"
-#include "hpi_sys.h"
-
-/* dim AOD palette (v2) */
-#define AOD_TIME   0x3B4144
-#define AOD_DATE   0x2F3437
-#define AOD_HR     0x5A4212
-#define AOD_HINT   0x282D2F
+#include "ui/move_ui.h"
 
 static lv_obj_t *scr_aod;
+static lv_obj_t *content;
+static lv_obj_t *time_hint;
+static int last_minute;
 
-static void aod_wake_cb(lv_event_t *e)
+static void aod_wake_cb(lv_event_t *event)
 {
-    ARG_UNUSED(e);
-    /* Hand wake to the display SMF sleep path (touch/crown also signal this).
-     * Do not navigate here — sleep_exit tears down AOD and shows Home. */
+    ARG_UNUSED(event);
     hpi_display_signal_touch_wakeup();
 }
 
-/* Clear the static if LVGL auto-deletes us (e.g. hpi_show_screen auto_del). */
-static void aod_deleted_cb(lv_event_t *e)
+static void aod_deleted_cb(lv_event_t *event)
 {
-    if (lv_event_get_target(e) == scr_aod) {
+    if (lv_event_get_target(event) == scr_aod) {
         scr_aod = NULL;
+        content = NULL;
+        time_hint = NULL;
     }
 }
 
-/* Build + show the AOD face. Called from display SMF sleep entry when AOD is ON. */
-void hpi_v2_aod_enter(void)
+static lv_obj_t *aod_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color,
+                           int x, int y, const char *text, lv_subject_t *value)
 {
-    if (scr_aod) {
-        /* Already showing — keep the existing face. */
-        lv_scr_load(scr_aod);
+    lv_obj_t *label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+    lv_obj_align(label, LV_ALIGN_CENTER, x, y);
+    if (value != NULL) {
+        hpi_ui_bind_label(label, value);
+    }
+    return label;
+}
+
+void hpi_v2_aod_update(struct tm time, int battery, bool charging)
+{
+    static const int offsets[][2] = {
+        {0, 0}, {4, -5}, {-5, 2}, {3, 5}, {-2, -4}, {6, 2}, {-6, -2}, {0, 5},
+    };
+    if (content == NULL) {
         return;
     }
+    const int minute = hpi_sys_is_time_valid() ? time.tm_hour * 60 + time.tm_min : -1;
+    if (minute == last_minute) {
+        return;
+    }
+    last_minute = minute;
+    if (minute < 0) {
+        lv_obj_add_flag(content, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(time_hint, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_clear_flag(content, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(time_hint, LV_OBJ_FLAG_HIDDEN);
+    hpi_ui_subj_set_time(time);
+    hpi_ui_subj_set_batt(battery, charging);
 
-    /* Free the screen we are sleeping away from before building the face.
-     * Without this the whole pre-sleep screen (often a fully-built carousel)
-     * stayed allocated underneath the AOD face for the entire sleep, and was
-     * then leaked when sleep_exit loaded Home over the top of it. */
+    const size_t position = (minute / 10) % ARRAY_SIZE(offsets);
+    lv_obj_align(content, LV_ALIGN_CENTER, offsets[position][0], offsets[position][1]);
+}
+
+void hpi_v2_aod_enter(void)
+{
+    if (scr_aod != NULL) {
+        return;
+    }
     hpi_scr_release_current();
-
     scr_aod = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(scr_aod, lv_color_black(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(scr_aod, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(scr_aod, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr_aod, LV_OPA_COVER, 0);
     lv_obj_clear_flag(scr_aod, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(scr_aod, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(scr_aod, aod_wake_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(scr_aod, aod_deleted_cb, LV_EVENT_DELETE, NULL);
 
-    /* dim hero time */
-    lv_obj_t *time = lv_label_create(scr_aod);
-    lv_label_set_text(time, "00:00");
-    lv_obj_set_style_text_font(time, &HPI_FONT_HERO, 0);   /* Rubik 88 */
-    lv_obj_set_style_text_color(time, lv_color_hex(AOD_TIME), 0);
-    lv_obj_set_style_text_letter_space(time, -2, 0);
-    lv_obj_align(time, LV_ALIGN_CENTER, 0, -34);
-    hpi_ui_bind_label(time, &subj_time);
+    content = lv_obj_create(scr_aod);
+    lv_obj_remove_style_all(content);
+    lv_obj_set_size(content, 320, 270);
+    lv_obj_center(content);
+    lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    time_hint = aod_label(scr_aod, &HPI_FONT_LABEL, 0x7B8894, 0, 0, "Set time in app", NULL);
 
-    /* dim date */
-    lv_obj_t *date = lv_label_create(scr_aod);
-    lv_label_set_text(date, "---");
-    lv_obj_set_style_text_font(date, &HPI_FONT_LABEL, 0);  /* Manrope 22 */
-    lv_obj_set_style_text_color(date, lv_color_hex(AOD_DATE), 0);
-    lv_obj_set_style_text_letter_space(date, 2, 0);
-    lv_obj_align(date, LV_ALIGN_CENTER, 0, 30);
-    hpi_ui_bind_label(date, &subj_date);
+    const int style = hpi_aod_style_get();
+    const int face = hpi_v2_face_get();
+    const bool match = style == HPI_AOD_MATCH;
+    const bool analog = style == HPI_AOD_ANALOG || (match && face == HPI_FACE_ORBIT);
+    const bool status = style == HPI_AOD_STATUS ||
+                        (match && (face == HPI_FACE_DIGITAL || face == HPI_FACE_MERIDIAN));
+    if (analog) {
+        hpi_face_build_analog(content, true);
+    } else if (match && face == HPI_FACE_SPLIT) {
+        hpi_face_build_split(content, true);
+    } else {
+        uint32_t color = 0xAFB9C4;
+        if (match && face == HPI_FACE_PULSE) {
+            color = 0xBE8799;
+        } else if (match && face == HPI_FACE_STRIDE) {
+            color = 0x8CBAA4;
+        } else if (match && (face == HPI_FACE_MERIDIAN || face == HPI_FACE_VITALS)) {
+            color = 0x91ACC9;
+        }
+        aod_label(content, &HPI_FONT_HERO, color, 0, status ? -33 : -12, "--:--", &subj_time);
+        aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, status ? 17 : 43, "", &subj_ampm);
+        if (status) {
+            aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, 58, "", &subj_date);
+            lv_obj_t *battery = aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, 90, "", NULL);
+            hpi_ui_bind_batt_pct(battery);
+        }
+    }
 
-    /* dim heart + HR */
-    lv_obj_t *hrow = lv_obj_create(scr_aod);
-    lv_obj_remove_style_all(hrow);
-    lv_obj_set_size(hrow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(hrow, LV_ALIGN_CENTER, 0, 74);
-    lv_obj_set_flex_flow(hrow, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(hrow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(hrow, 8, 0);
-
-    lv_obj_t *hic = lv_label_create(hrow);
-    lv_label_set_text(hic, SYM_HR);
-    lv_obj_set_style_text_font(hic, &HPI_FONT_ICON, 0);
-    lv_obj_set_style_text_color(hic, lv_color_hex(AOD_HR), 0);
-
-    lv_obj_t *hr = lv_label_create(hrow);
-    lv_label_set_text(hr, "--");
-    lv_obj_set_style_text_font(hr, &HPI_FONT_NUM_SM, 0);   /* Rubik 22 */
-    lv_obj_set_style_text_color(hr, lv_color_hex(AOD_HR), 0);
-    hpi_ui_bind_label(hr, &subj_hr);
-
-    /* tap-to-wake hint */
-    lv_obj_t *hint = lv_label_create(scr_aod);
-    lv_label_set_text(hint, "TAP TO WAKE");
-    lv_obj_set_style_text_font(hint, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(hint, lv_color_hex(AOD_HINT), 0);
-    lv_obj_set_style_text_letter_space(hint, 3, 0);
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -40);
-
+    const bool valid = hpi_sys_is_time_valid();
+    if (valid) {
+        lv_obj_add_flag(time_hint, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(content, LV_OBJ_FLAG_HIDDEN);
+    }
+    last_minute = -2;
     lv_scr_load(scr_aod);
 }
 
 void hpi_v2_aod_exit(void)
 {
-    if (!scr_aod) {
-        return;
-    }
-    lv_obj_t *s = scr_aod;
-    scr_aod = NULL;
-    /* Safe only when not the active screen — callers load the next screen first
-     * (sleep_exit shows Home), or LVGL auto_del already freed us (DELETE cb). */
-    if (lv_scr_act() != s) {
-        lv_obj_del(s);
+    /* The display state machine has loaded the next screen before teardown. */
+    if (scr_aod != NULL && lv_scr_act() != scr_aod) {
+        lv_obj_del(scr_aod);
     }
 }

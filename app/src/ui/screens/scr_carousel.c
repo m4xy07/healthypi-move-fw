@@ -15,9 +15,10 @@
 #include <zephyr/logging/log.h>
 #include <lvgl.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "ui/move_ui.h"
-#include "hpi_sys.h"
+#include "hpi_watch_faces.h"
 #include "ui/hpi_ui_subjects.h"
 #include "ui/hpi_ui_typescale.h"
 #include "ui/hpi_r0_theme.h"
@@ -33,9 +34,7 @@ static lv_obj_t *carousel_tv = NULL;
 static lv_obj_t *carousel_tiles[1 + 8]; /* home + M_COUNT metrics */
 static uint16_t carousel_built_mask;   /* bit 0 = home, bit (i+1) = metric i */
 
-/* home (watch face) widgets */
-static lv_obj_t *home_hint = NULL;
-static lv_obj_t *home_warn = NULL;
+static int built_face;
 
 /* metric tiles — the v2 handoff swipe order:
  * Home · HR · ECG · SpO2 · BP · Temp · Activity · Stress · EDA.
@@ -89,8 +88,6 @@ static void carousel_delete_cb(lv_event_t *e)
     for (int i = 0; i < (int)(sizeof(carousel_tiles) / sizeof(carousel_tiles[0])); i++) {
         carousel_tiles[i] = NULL;
     }
-    home_hint = NULL;
-    home_warn = NULL;
 }
 
 /* Drop the cached carousel so the next show rebuilds it fresh - used after a
@@ -110,17 +107,12 @@ static void metric_tap_cb(lv_event_t *e)
     }
 }
 
-/* Toggle the home hint / "set time" reminder whenever the time subject changes. */
 static void home_timevalid_cb(lv_observer_t *observer, lv_subject_t *subject)
 {
-    ARG_UNUSED(observer);
-    ARG_UNUSED(subject);
-    bool ok = hpi_sys_is_time_valid();
-    if (home_hint) {
-        ok ? lv_obj_clear_flag(home_hint, LV_OBJ_FLAG_HIDDEN) : lv_obj_add_flag(home_hint, LV_OBJ_FLAG_HIDDEN);
-    }
-    if (home_warn) {
-        ok ? lv_obj_add_flag(home_warn, LV_OBJ_FLAG_HIDDEN) : lv_obj_clear_flag(home_warn, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *label = lv_observer_get_target_obj(observer);
+    const char *hint = lv_subject_get_int(subject) >= 0 ? "" : "Set time in app";
+    if (strcmp(lv_label_get_text(label), hint) != 0) {
+        lv_label_set_text(label, hint);
     }
 }
 
@@ -216,13 +208,59 @@ static void populate_metric_tile(lv_obj_t *tile, int idx)
 static void build_home_tile(lv_obj_t *tile);
 static void build_home_minimal_tile(lv_obj_t *tile);
 
+static void face_hold_cb(lv_event_t *event)
+{
+    ARG_UNUSED(event);
+    hpi_load_scr_spl(SCR_SPL_FACE_PICKER, SCROLL_UP, SCR_HOME, 0, 0, 0);
+}
+
+static void metrics_click_cb(lv_event_t *event)
+{
+    ARG_UNUSED(event);
+    hpi_load_scr_spl(SCR_SPL_METRICS, SCROLL_UP, 0, 0, 0, 0);
+}
+
 static void populate_home_tile(lv_obj_t *tile)
 {
-    if (hpi_v2_face_get() == 1) {
-        build_home_minimal_tile(tile);
+    built_face = hpi_v2_face_get();
+    lv_obj_t *face = lv_obj_create(tile);
+    lv_obj_remove_style_all(face);
+    lv_obj_set_size(face, lv_pct(100), lv_pct(100));
+    lv_obj_center(face);
+    lv_obj_clear_flag(face, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(face, face_hold_cb, LV_EVENT_LONG_PRESSED, NULL);
+    if (built_face == HPI_FACE_MINIMAL) {
+        build_home_minimal_tile(face);
+    } else if (built_face == HPI_FACE_DIGITAL) {
+        build_home_tile(face);
     } else {
-        build_home_tile(tile);
+        hpi_face_build_layout(face, built_face);
     }
+
+    lv_obj_t *shortcut = lv_label_create(face);
+    lv_label_set_text(shortcut, "Metrics");
+    lv_obj_align(shortcut, LV_ALIGN_CENTER, 0, 145);
+    lv_obj_set_style_text_font(shortcut, &HPI_FONT_LABEL, 0);
+    lv_obj_set_style_text_color(shortcut, lv_color_hex(0xB0BABF), 0);
+    lv_obj_add_flag(shortcut, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(shortcut, 9);
+    lv_obj_add_event_cb(shortcut, metrics_click_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t *clock_hint = lv_label_create(face);
+    lv_obj_align(clock_hint, LV_ALIGN_CENTER, 0, -153);
+    lv_obj_set_style_text_font(clock_hint, &HPI_FONT_LABEL, 0);
+    lv_obj_set_style_text_color(clock_hint, lv_color_hex(R0_WARNING), 0);
+    lv_subject_add_observer_obj(&subj_watch_minute, home_timevalid_cb, clock_hint, NULL);
+}
+
+void hpi_carousel_refresh_face(void)
+{
+    if (scr_carousel == NULL || lv_scr_act() != scr_carousel ||
+        !(carousel_built_mask & 1u) || built_face == hpi_v2_face_get()) {
+        return;
+    }
+    lv_obj_clean(carousel_tiles[0]);
+    populate_home_tile(carousel_tiles[0]);
 }
 
 /* Build tile content on first show. tile_idx: 0 = home, 1..M_COUNT = metrics. */
@@ -427,15 +465,6 @@ static void build_home_tile(lv_obj_t *tile)
     home_comp(row, SYM_HR,    hpi_accent_rgb(), &subj_hr, "BPM");
     home_comp(row, SYM_STEPS, R0_GREEN,  &subj_steps, "STEPS");
 
-    /* set-time reminder (shown only when the clock isn't valid) */
-    home_hint = NULL;
-    home_warn = lv_label_create(tile);
-    lv_label_set_text(home_warn, "Set time from app");
-    lv_obj_align(home_warn, LV_ALIGN_CENTER, 0, 150);
-    lv_obj_set_style_text_color(home_warn, lv_color_hex(R0_WARNING), LV_PART_MAIN);
-    lv_obj_set_style_text_font(home_warn, &R0_FONT_LABEL, LV_PART_MAIN);
-
-    lv_subject_add_observer_obj(&subj_time, home_timevalid_cb, tile, NULL);
 }
 
 /* Minimal-face seconds bar: indicator width = seconds/59, stepped once/second. */
@@ -445,34 +474,7 @@ static void min_sec_bar_cb(lv_observer_t *obs, lv_subject_t *subj)
     lv_bar_set_value(bar, lv_subject_get_int(subj), LV_ANIM_OFF);
 }
 
-/* v2 Minimal watch face: hero time only + a thin accent seconds bar + the
- * "DATE · AM/PM" line. Built and selectable via hpi_home_set_face(), but not
- * the default yet (activation is a later phase). */
-/* One AOD-style vitals cell: dim icon + subject-bound value, no chip. */
-static void min_vital(lv_obj_t *row, const char *sym, uint32_t color, lv_subject_t *subj)
-{
-    lv_obj_t *cell = lv_obj_create(row);
-    lv_obj_remove_style_all(cell);
-    lv_obj_set_size(cell, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(cell, 6, 0);
-
-    lv_obj_t *ic = lv_label_create(cell);
-    lv_label_set_text(ic, sym);
-    /* matsym_28, not matsym_24: the 24px set does not carry directions_walk
-     * (U+E536, SYM_STEPS) — it rendered as a missing-glyph box. The digital home
-     * face uses matsym_28 for these same two symbols. */
-    lv_obj_set_style_text_font(ic, &HPI_FONT_ICON_LG, 0);   /* matsym 28 */
-    lv_obj_set_style_text_color(ic, lv_color_hex(color), 0);
-
-    lv_obj_t *v = lv_label_create(cell);
-    lv_label_set_text(v, "--");
-    lv_obj_set_style_text_font(v, &HPI_FONT_LABEL, 0);    /* Manrope 22 */
-    lv_obj_set_style_text_color(v, lv_color_hex(V2_MUTED2), 0);
-    hpi_ui_bind_label(v, subj);
-}
-
+/* Minimal face: time, date, and a thin seconds indicator. */
 static void build_home_minimal_tile(lv_obj_t *tile)
 {
     lv_obj_set_style_bg_color(tile, lv_color_black(), LV_PART_MAIN);
@@ -539,35 +541,6 @@ static void build_home_minimal_tile(lv_obj_t *tile)
     lv_obj_set_style_text_color(ampm, lv_color_hex(V2_MUTED2), 0);
     hpi_ui_bind_label(ampm, &subj_ampm);
 
-    /* subtle vitals (HR · steps), AOD-style: tinted icon + dim value, no chips.
-     * Absolute centre offset for the same reason the rows above use it. */
-    lv_obj_t *vrow = lv_obj_create(tile);
-    lv_obj_remove_style_all(vrow);
-    lv_obj_set_size(vrow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    /* +130: a clear glanceable gap below the date row (+72) so the vitals read
-     * as their own line, not a continuation of the date. */
-    lv_obj_align(vrow, LV_ALIGN_CENTER, 0, 130);
-    lv_obj_set_flex_flow(vrow, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(vrow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(vrow, 22, 0);
-    min_vital(vrow, SYM_HR,    hpi_accent_rgb(), &subj_hr);
-    min_vital(vrow, SYM_STEPS, R0_GREEN,         &subj_steps);
-
-    /* set-time reminder (shown only when the clock isn't valid) */
-    home_hint = NULL;
-    home_warn = lv_label_create(tile);
-    lv_label_set_text(home_warn, "Set time from app");
-    lv_obj_align(home_warn, LV_ALIGN_CENTER, 0, 166);
-    lv_obj_set_style_text_color(home_warn, lv_color_hex(R0_WARNING), LV_PART_MAIN);
-    lv_obj_set_style_text_font(home_warn, &HPI_FONT_LABEL, LV_PART_MAIN);
-    lv_subject_add_observer_obj(&subj_time, home_timevalid_cb, tile, NULL);
-}
-
-/* Watch-face selection is a persisted v2 pref (hpi_v2_face_*). Takes effect on
- * the next carousel (re)build. hpi_home_set_face kept as a thin alias. */
-void hpi_home_set_face(int face)
-{
-    hpi_v2_face_set(face);
 }
 
 static int carousel_pending_tile = 0;
@@ -594,10 +567,11 @@ void hpi_carousel_step(int dir)
     if (carousel_cur_tile == (M_GSR + 1) && next != (M_GSR + 1)) {
         hpi_eda_monitor_leave();
     }
-    carousel_ensure_neighborhood(next);
+    carousel_ensure_tile(next);
     carousel_cur_tile = next;
     lv_tileview_set_tile_by_index(carousel_tv, next, 0, LV_ANIM_OFF);
-    carousel_evict_far_tiles(next);   /* only after `next` is the active tile */
+    carousel_evict_far_tiles(next);   /* only after next is the active tile */
+    carousel_ensure_neighborhood(next);
 }
 
 /* Map a carousel screen id to its tile index (home = 0, metrics 1..N). */
@@ -658,10 +632,11 @@ void draw_scr_carousel(enum scroll_dir m_scroll_dir)
     /* P5-style cache: reuse the resident tileview instead of rebuilding. */
     if (scr_carousel != NULL) {
         hpi_disp_set_curr_screen(SCR_HOME);
-        carousel_ensure_neighborhood(carousel_pending_tile);
+        carousel_ensure_tile(carousel_pending_tile);
         carousel_cur_tile = carousel_pending_tile;
         lv_tileview_set_tile_by_index(carousel_tv, carousel_pending_tile, 0, LV_ANIM_OFF);
         carousel_evict_far_tiles(carousel_pending_tile);   /* after the tile is active */
+        carousel_ensure_neighborhood(carousel_pending_tile);
         hpi_show_screen(scr_carousel, m_scroll_dir);
         return;
     }

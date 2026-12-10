@@ -147,11 +147,14 @@ void hpi_v2_dial_bg(lv_obj_t *parent);
 void hpi_v2_motif_set(int on);
 int  hpi_v2_motif_get(void);
 
-/* v2 UI prefs (persisted): watch face (0=digital/1=minimal), AOD, battery saver. */
-int  hpi_v2_face_get(void);
-void hpi_v2_face_set(int f);
+/* Persisted display preferences. */
 int  hpi_v2_aod_get(void);
 void hpi_v2_aod_set(int on);
+enum hpi_aod_style { HPI_AOD_CLOCK, HPI_AOD_ANALOG, HPI_AOD_STATUS, HPI_AOD_MATCH, HPI_AOD_COUNT };
+int hpi_aod_style_get(void);
+void hpi_aod_style_set(int style);
+bool hpi_aod_brighter(void);
+void hpi_aod_set_brighter(bool brighter);
 int  hpi_v2_bsaver_get(void);
 void hpi_v2_bsaver_set(int on);
 

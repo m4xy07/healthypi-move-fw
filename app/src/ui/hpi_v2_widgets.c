@@ -11,16 +11,15 @@
  */
 
 #include <lvgl.h>
-#include <math.h>
 #include <string.h>
 #include <errno.h>
+#include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/atomic.h>
+#include "hpi_watch_faces.h"
 #include "ui/move_ui.h"
 #include "ui/hpi_r0_theme.h"
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
 
 /* ---- runtime accent (v2: user-selectable amber/blue/green/indigo) ----
  * Single source the accent-following screens read at build time; changing it
@@ -35,11 +34,17 @@ static const uint32_t s_accent_rgb[4] = {
 static int s_accent_idx = 0;
 
 /* ---- v2 UI preferences (persisted under the "hpiui" settings subtree) ----
- * accent (0-3), watch face (0=digital/1=minimal), AOD, dial motif, battery
+ * accent (0-3), watch face, AOD, dial motif, battery
  * saver. All persist immediately on set via Zephyr settings. */
-static int s_face_idx    = 0;
+static atomic_t s_face_idx = ATOMIC_INIT(HPI_FACE_DIGITAL);
+K_MUTEX_DEFINE(face_save_lock);
+static const char *const face_names[HPI_FACE_COUNT] = {
+    "Digital", "Minimal", "Orbit", "Split", "Pulse", "Stride", "Vitals", "Meridian",
+};
 /* Default Always-on ON for new devices; persisted value overrides after load. */
 static int s_aod_on      = 1;
+static int s_aod_style   = HPI_AOD_CLOCK;
+static int s_aod_bright;
 static int s_bsaver_on   = 0;
 /* s_motif_on defined below with the dial; declared here for the handler. */
 extern int hpi_v2_motif_get(void);
@@ -54,17 +59,51 @@ void     hpi_accent_set(int idx)
     }
 }
 
-int  hpi_v2_face_get(void) { return s_face_idx; }
-void hpi_v2_face_set(int f)
+const char *hpi_face_name(int face)
 {
-    s_face_idx = f ? 1 : 0;
-    settings_save_one("hpiui/face", &s_face_idx, sizeof(s_face_idx));
+    return face >= 0 && face < HPI_FACE_COUNT ? face_names[face] : face_names[0];
+}
+
+int hpi_v2_face_get(void) { return atomic_get(&s_face_idx); }
+
+int hpi_v2_face_set(int face)
+{
+    if (face < 0 || face >= HPI_FACE_COUNT) {
+        return -EINVAL;
+    }
+
+    k_mutex_lock(&face_save_lock, K_FOREVER);
+    int err = 0;
+    if (face != hpi_v2_face_get()) {
+        err = settings_save_one("hpiui/face", &face, sizeof(face));
+        if (err == 0) {
+            atomic_set(&s_face_idx, face);
+        }
+    }
+    k_mutex_unlock(&face_save_lock);
+    return err;
 }
 int  hpi_v2_aod_get(void) { return s_aod_on; }
 void hpi_v2_aod_set(int on)
 {
     s_aod_on = on ? 1 : 0;
     settings_save_one("hpiui/aod", &s_aod_on, sizeof(s_aod_on));
+}
+int hpi_aod_style_get(void) { return s_aod_style; }
+void hpi_aod_style_set(int style)
+{
+    if (style >= 0 && style < HPI_AOD_COUNT &&
+        settings_save_one("hpiui/aodstyle", &style, sizeof(style)) == 0) {
+        s_aod_style = style;
+    }
+}
+bool hpi_aod_brighter(void) { return s_aod_bright != 0; }
+void hpi_aod_set_brighter(bool brighter)
+{
+    int level = brighter ? 1 : 0;
+    if (settings_save_one("hpiui/aodbright", &level, sizeof(level)) == 0) {
+        s_aod_bright = level;
+    }
 }
 int  hpi_v2_bsaver_get(void) { return s_bsaver_on; }
 void hpi_v2_bsaver_set(int on)
@@ -90,14 +129,27 @@ static int hpi_v2_prefs_set(const char *name, size_t len,
 {
     int *dst = NULL;
     if (!strcmp(name, "accent")) dst = &s_accent_idx;
-    else if (!strcmp(name, "face"))   dst = &s_face_idx;
+    else if (!strcmp(name, "face")) {
+        int face;
+        if (len == sizeof(face) && read_cb(cb_arg, &face, sizeof(face)) == sizeof(face) &&
+            face >= 0 && face < HPI_FACE_COUNT) {
+            atomic_set(&s_face_idx, face);
+        }
+        return 0;
+    }
     else if (!strcmp(name, "aod"))    dst = &s_aod_on;
+    else if (!strcmp(name, "aodstyle")) dst = &s_aod_style;
+    else if (!strcmp(name, "aodbright")) dst = &s_aod_bright;
     else if (!strcmp(name, "motif"))  dst = &s_motif_on;
     else if (!strcmp(name, "bsaver")) dst = &s_bsaver_on;
     else return -ENOENT;
 
-    if (len == sizeof(int)) {
-        read_cb(cb_arg, dst, sizeof(int));
+    int saved;
+    int max = dst == &s_accent_idx ? ARRAY_SIZE(s_accent_rgb) - 1 :
+              dst == &s_aod_style ? HPI_AOD_COUNT - 1 : 1;
+    if (len == sizeof(saved) && read_cb(cb_arg, &saved, sizeof(saved)) == sizeof(saved) &&
+        saved >= 0 && saved <= max) {
+        *dst = saved;
     }
     return 0;
 }
@@ -116,14 +168,7 @@ static void dial_draw_cb(lv_event_t *e)
     const int cy = (a.y1 + a.y2) / 2;
     const lv_color_t col = lv_color_hex(hpi_accent_rgb());
 
-    const int r_ring = 188;   /* faint outer ring radius        */
-    const int r_out  = 190;   /* tick outer radius              */
-
-    lv_draw_line_dsc_t ring;
-    lv_draw_line_dsc_init(&ring);
-    ring.color = col;
-    ring.width = 1;
-    ring.opa   = 18;          /* ~.07 */
+    const int r_out = 182;
 
     lv_draw_line_dsc_t tick;
     lv_draw_line_dsc_init(&tick);
@@ -131,37 +176,20 @@ static void dial_draw_cb(lv_event_t *e)
     tick.round_start = 1;
     tick.round_end   = 1;
 
-    int first_x = 0, first_y = 0, prev_x = 0, prev_y = 0;
     for (int i = 0; i < 60; i++) {
-        double ang = (double)i * 6.0 * M_PI / 180.0;   /* 60 ticks, 6deg apart */
-        double ca = cos(ang), sa = sin(ang);
-
-        /* outer ring as a 60-gon polyline */
-        int rx = cx + (int)(r_ring * ca);
-        int ry = cy + (int)(r_ring * sa);
-        if (i == 0) {
-            first_x = rx; first_y = ry;
-        } else {
-            ring.p1.x = prev_x; ring.p1.y = prev_y;
-            ring.p2.x = rx;     ring.p2.y = ry;
-            lv_draw_line(layer, &ring);
-        }
-        prev_x = rx; prev_y = ry;
-
-        /* radial tick: majors every 5th, longer/brighter */
+        int sin_angle = lv_trigo_sin(i * 6);
+        int cos_angle = lv_trigo_sin(i * 6 + 90);
         bool major = (i % 5 == 0);
         int len = major ? 14 : 6;
         int r_in = r_out - len;
         tick.width = major ? 2 : 1;
         tick.opa   = major ? 46 : 22;   /* ~.18 / ~.085 */
-        tick.p1.x = cx + (int)(r_in  * ca); tick.p1.y = cy + (int)(r_in  * sa);
-        tick.p2.x = cx + (int)(r_out * ca); tick.p2.y = cy + (int)(r_out * sa);
+        tick.p1.x = cx + (r_in * cos_angle) / 32767;
+        tick.p1.y = cy + (r_in * sin_angle) / 32767;
+        tick.p2.x = cx + (r_out * cos_angle) / 32767;
+        tick.p2.y = cy + (r_out * sin_angle) / 32767;
         lv_draw_line(layer, &tick);
     }
-    /* close the ring loop */
-    ring.p1.x = prev_x;  ring.p1.y = prev_y;
-    ring.p2.x = first_x; ring.p2.y = first_y;
-    lv_draw_line(layer, &ring);
 }
 
 /* Add the dial motif behind a tile/screen's content. Create it FIRST (bottom of

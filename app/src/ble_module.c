@@ -49,11 +49,50 @@
 #include "hpi_common_types.h"
 #include "hpi_sys.h"
 #include "hpi_dfu.h"
+#include "hpi_watch_faces.h"
 #include "ble_module.h"
 #include "ui/move_ui.h"
 
 #define LOG_LEVEL CONFIG_LOG_DEFAULT_LEVEL
 LOG_MODULE_REGISTER(ble_module, LOG_LEVEL_DBG);
+
+#define HPI_FACE_SERVICE BT_UUID_DECLARE_128(BT_UUID_128_ENCODE(0xb13d0031, 0x9418, 0x4f2e, 0x9055, 0x16347895da21))
+#define HPI_FACE_CHAR BT_UUID_DECLARE_128(BT_UUID_128_ENCODE(0xb13d0032, 0x9418, 0x4f2e, 0x9055, 0x16347895da21))
+
+static ssize_t face_read(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+                         void *buf, uint16_t len, uint16_t offset)
+{
+    const uint8_t face = hpi_v2_face_get();
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, &face, sizeof(face));
+}
+
+static ssize_t face_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+                          const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
+{
+    ARG_UNUSED(conn);
+    ARG_UNUSED(attr);
+    ARG_UNUSED(flags);
+    if (offset != 0) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
+    }
+    if (len != 1) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+    }
+    const uint8_t face = *(const uint8_t *)buf;
+    if (face >= HPI_FACE_COUNT) {
+        return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
+    }
+    if (hpi_v2_face_set(face) != 0) {
+        return BT_GATT_ERR(BT_ATT_ERR_UNLIKELY);
+    }
+    return len;
+}
+
+BT_GATT_SERVICE_DEFINE(move_faces,
+    BT_GATT_PRIMARY_SERVICE(HPI_FACE_SERVICE),
+    BT_GATT_CHARACTERISTIC(HPI_FACE_CHAR, BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
+        BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT, face_read, face_write, NULL)
+);
 
 /* Live link state for the Settings "Bluetooth" row (A4). Maintained from the BT
  * RX thread (connected/disconnected callbacks) and read from the LVGL thread, so

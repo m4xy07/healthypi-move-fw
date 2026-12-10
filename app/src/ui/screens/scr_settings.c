@@ -18,6 +18,7 @@
 #include "ui/move_ui.h"
 #include "ui/hpi_r0_theme.h"
 #include "hpi_user_settings_api.h"
+#include "hpi_watch_faces.h"
 #include "ble_module.h"
 #include "hpi_storage_migrate.h"
 
@@ -28,7 +29,7 @@ static lv_obj_t *scr_settings;
  * read as a working power control that did nothing. The setting itself is kept
  * in hpi_v2_widgets.c (still loaded/saved) so re-adding the row is one line once
  * a real battery-saver policy exists. */
-enum row_id { ROW_BRIGHT, ROW_AOD, ROW_FACE, ROW_UNITS, ROW_TIMEFMT, ROW_ACCENT, ROW_MOTIF,
+enum row_id { ROW_BRIGHT, ROW_AOD, ROW_AOD_STYLE, ROW_AOD_LEVEL, ROW_FACE, ROW_UNITS, ROW_TIMEFMT, ROW_ACCENT, ROW_MOTIF,
               ROW_SLEEP, ROW_HEIGHT, ROW_WEIGHT, ROW_HAND, ROW_BT, ROW_ABOUT, ROW_ERASE };
 
 /* ---- "Erase data": the only on-watch way to delete stored health data -------
@@ -61,6 +62,7 @@ static lv_timer_t   *s_erase_timer;
 static int           s_erase_ticks;
 
 static const char *const accent_name[4] = {"AMBER", "BLUE", "GREEN", "INDIGO"};
+static const char *const aod_names[HPI_AOD_COUNT] = {"CLOCK", "ANALOG", "STATUS", "MATCH"};
 
 /* P1-2: sleep-timeout choices, in seconds. Cycled in place like the other
  * toggles rather than pushing a picker screen - the old
@@ -86,7 +88,9 @@ static void row_refresh(lv_obj_t *val, enum row_id id)
         row_val(val, b, true);
         break;
     case ROW_AOD:    row_val(val, hpi_v2_aod_get() ? "ON" : "OFF", hpi_v2_aod_get()); break;
-    case ROW_FACE:   row_val(val, hpi_v2_face_get() ? "MINIMAL" : "DIGITAL", true); break;
+    case ROW_AOD_STYLE: row_val(val, aod_names[hpi_aod_style_get()], true); break;
+    case ROW_AOD_LEVEL: row_val(val, hpi_aod_brighter() ? "LOW" : "DIM", true); break;
+    case ROW_FACE:   row_val(val, hpi_face_name(hpi_v2_face_get()), true); break;
     case ROW_UNITS:  row_val(val, hpi_user_settings_get_temp_unit() ? "\xC2\xB0" "C" : "\xC2\xB0" "F", true); break;
     case ROW_TIMEFMT:row_val(val, hpi_user_settings_get_time_format() ? "12H" : "24H", true); break;
     case ROW_ACCENT: row_val(val, accent_name[hpi_accent_get() & 3], true); break;
@@ -206,7 +210,9 @@ static void row_click_cb(lv_event_t *e)
     switch (id) {
     case ROW_BRIGHT: hpi_load_scr_spl(SCR_SPL_PULLDOWN, SCROLL_DOWN, SCR_SPL_SETTINGS, 0, 0, 0); return;
     case ROW_AOD:    hpi_v2_aod_set(!hpi_v2_aod_get()); break;
-    case ROW_FACE:   hpi_v2_face_set(!hpi_v2_face_get()); rebuild = true; break;
+    case ROW_AOD_STYLE: hpi_aod_style_set((hpi_aod_style_get() + 1) % HPI_AOD_COUNT); break;
+    case ROW_AOD_LEVEL: hpi_aod_set_brighter(!hpi_aod_brighter()); break;
+    case ROW_FACE:   hpi_load_scr_spl(SCR_SPL_FACE_PICKER, SCROLL_UP, SCR_SPL_SETTINGS, 0, 0, 0); return;
     case ROW_UNITS:  hpi_user_settings_set_temp_unit(hpi_user_settings_get_temp_unit() ? 0 : 1); rebuild = true; break;
     case ROW_TIMEFMT:hpi_user_settings_set_time_format(hpi_user_settings_get_time_format() ? 0 : 1); break;
     case ROW_ACCENT: hpi_accent_set((hpi_accent_get() + 1) & 3); rebuild = true; break;
@@ -424,6 +430,8 @@ void draw_scr_settings(enum scroll_dir m_scroll_dir, uint32_t a1, uint32_t a2, u
     make_row(list, SYM_BRIGHT_6,  0x8B9498, "Brightness",   ROW_BRIGHT, true);
     make_row(list, SYM_AOD,       0x8B9498, "Always-on",    ROW_AOD,    true);
     make_row(list, SYM_WATCH,     0x8B9498, "Watch face",   ROW_FACE,   true);
+    make_row(list, SYM_DIAL,      0x8B9498, "AOD face",     ROW_AOD_STYLE, true);
+    make_row(list, SYM_BRIGHT_6,  0x8B9498, "AOD level",    ROW_AOD_LEVEL, true);
     make_row(list, SYM_THERMO,    0x8B9498, "Units",        ROW_UNITS,  true);
     make_row(list, SYM_SCHEDULE,  0x8B9498, "Time format",  ROW_TIMEFMT,true);
     make_row(list, SYM_BRIGHT_HI, 0x8B9498, "Accent",       ROW_ACCENT, true);

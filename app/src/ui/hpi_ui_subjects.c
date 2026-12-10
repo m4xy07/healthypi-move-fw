@@ -23,6 +23,7 @@ lv_subject_t subj_hr, subj_spo2, subj_ecg, subj_temp, subj_bp,
              subj_stress, subj_act, subj_sec;
 lv_subject_t subj_hr_resting, subj_hr_min, subj_hr_max, subj_temp_dev;
 lv_subject_t subj_batt_charging;
+lv_subject_t subj_watch_minute;
 
 /* current + previous string storage per string subject */
 #define SUBJ_STR_LEN 16
@@ -52,6 +53,7 @@ void hpi_ui_subjects_init(void)
     lv_subject_init_int(&subj_batt_charging, 0);
     lv_subject_init_int(&subj_stress, 0);
     lv_subject_init_int(&subj_sec, 0);   /* current second 0..59 (minimal-face seconds bar) */
+    lv_subject_init_int(&subj_watch_minute, -1);
     lv_subject_init_string(&subj_act, act_cur, act_prv, sizeof(act_cur), "--");
     lv_subject_init_string(&subj_hr_resting, hr_resting_cur, hr_resting_prv,
                            sizeof(hr_resting_cur), "RESTING");
@@ -221,6 +223,8 @@ void hpi_ui_subj_set_time(struct tm t)
     static const char mon[12][4] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                     "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
     char b[SUBJ_STR_LEN];
+    lv_subject_set_int(&subj_watch_minute,
+                       hpi_sys_is_time_valid() ? t.tm_hour * 60 + t.tm_min : -1);
 
     /* subj_time stays letter-free (the Hero font has no A-Z); AM/PM is a
      * separate Label-size subject. */
