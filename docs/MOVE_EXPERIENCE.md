@@ -42,4 +42,6 @@ For a watch already on 3.1.0, `Move-Experience-3.1.1-app-only.zip` holds image 0
 
 ## Bench acceptance
 
-Confirm boot and touch on the installed build, all eight faces at 12- and 24-hour settings, face persistence after reboot, all measurement entries and an end-to-end phone face change. Let each AOD style sleep past a minute boundary, then confirm brightness and touch/crown wake. Record swipe response and battery drain on the watch before making performance claims.
+Windows installation transferred the verified signed app over Bluetooth and restarted the watch. MCUboot reported the expected 3.1.1 image active, confirmed and bootable. The watch advertised the new watch-face service and passed encrypted write/readback for Orbit, Meridian and Pulse. Orbit persisted across a reboot. The original Digital face was restored.
+
+Confirm touch on the installed build, all eight faces at 12- and 24-hour settings, all measurement entries and an end-to-end iPhone face change. Let each AOD style sleep past a minute boundary, then confirm brightness and touch/crown wake. Record swipe response and battery drain on the watch before making performance claims.
