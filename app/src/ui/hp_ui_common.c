@@ -330,16 +330,16 @@ void hpi_disp_restore_brightness(void)
  * (bg 0x0E1114 + scroll flags), so nothing had called this since the v1 screens
  * went away. */
 
-void hpi_disp_set_brightness(uint8_t brightness_percent)
+void hpi_disp_preview_brightness(uint8_t brightness_percent)
 {
-    // Prevent screen from becoming completely black
-    if (brightness_percent < MIN_BRIGHTNESS_PERCENT) {
-        brightness_percent = MIN_BRIGHTNESS_PERCENT;
-    }
-
+    brightness_percent = CLAMP(brightness_percent, MIN_BRIGHTNESS_PERCENT, 100);
     uint8_t brightness = (uint8_t)((brightness_percent * 255) / 100);
     display_set_brightness(display_dev, brightness);
+}
 
+void hpi_disp_set_brightness(uint8_t brightness_percent)
+{
+    brightness_percent = CLAMP(brightness_percent, MIN_BRIGHTNESS_PERCENT, 100);
     if (hpi_disp_curr_brightness != brightness_percent) {
         hpi_disp_curr_brightness = brightness_percent;
 
@@ -347,6 +347,7 @@ void hpi_disp_set_brightness(uint8_t brightness_percent)
                           &hpi_disp_curr_brightness,
                           sizeof(hpi_disp_curr_brightness));
     }
+    hpi_disp_preview_brightness(brightness_percent);
 }
 
 

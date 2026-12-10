@@ -22,6 +22,7 @@
 #include "ui/hpi_ui_subjects.h"
 #include "ui/hpi_ui_typescale.h"
 #include "ui/hpi_r0_theme.h"
+#include "ui/hpi_surface.h"
 
 LOG_MODULE_REGISTER(hpi_disp_scr_carousel, LOG_LEVEL_DBG);
 
@@ -205,9 +206,6 @@ static void populate_metric_tile(lv_obj_t *tile, int idx)
     }
 }
 
-static void build_home_tile(lv_obj_t *tile);
-static void build_home_minimal_tile(lv_obj_t *tile);
-
 static void face_hold_cb(lv_event_t *event)
 {
     ARG_UNUSED(event);
@@ -229,27 +227,11 @@ static void populate_home_tile(lv_obj_t *tile)
     lv_obj_center(face);
     lv_obj_clear_flag(face, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(face, face_hold_cb, LV_EVENT_LONG_PRESSED, NULL);
-    if (built_face == HPI_FACE_MINIMAL) {
-        build_home_minimal_tile(face);
-    } else if (built_face == HPI_FACE_DIGITAL) {
-        build_home_tile(face);
-    } else {
-        hpi_face_build_layout(face, built_face);
-    }
-
-    lv_obj_t *shortcut = lv_label_create(face);
-    lv_label_set_text(shortcut, "Metrics");
-    lv_obj_align(shortcut, LV_ALIGN_CENTER, 0, 145);
-    lv_obj_set_style_text_font(shortcut, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(shortcut, lv_color_hex(0xB0BABF), 0);
-    lv_obj_add_flag(shortcut, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_ext_click_area(shortcut, 9);
-    lv_obj_add_event_cb(shortcut, metrics_click_cb, LV_EVENT_CLICKED, NULL);
-
-    lv_obj_t *clock_hint = lv_label_create(face);
-    lv_obj_align(clock_hint, LV_ALIGN_CENTER, 0, -153);
-    lv_obj_set_style_text_font(clock_hint, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(clock_hint, lv_color_hex(R0_WARNING), 0);
+    hpi_face_build_layout(face, built_face);
+    move_button(face, "Metrics", &HPI_FONT_LABEL, 107, 40, 0, 145,
+                MOVE_PANEL, MOVE_TEXT, metrics_click_cb, NULL);
+    lv_obj_t *clock_hint = move_label(face, "", &HPI_FONT_LABEL, MOVE_ORANGE,
+                                      LV_ALIGN_CENTER, 0, -161);
     lv_subject_add_observer_obj(&subj_watch_minute, home_timevalid_cb, clock_hint, NULL);
 }
 
@@ -292,7 +274,11 @@ static void carousel_ensure_tile(int tile_idx)
 static lv_obj_t *carousel_make_tile(int i)
 {
     lv_obj_t *tile = lv_tileview_add_tile(carousel_tv, i, 0, LV_DIR_HOR);
-    lv_obj_set_style_bg_color(tile, lv_color_black(), LV_PART_MAIN);
+    static const uint32_t metric_backdrops[] = {
+        MOVE_BG, 0x160C19, 0x101126, 0x08172C, 0x101728,
+        0x1B1017, 0x0A1814, 0x13152A, 0x08191A,
+    };
+    lv_obj_set_style_bg_color(tile, lv_color_hex(metric_backdrops[i]), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
     carousel_tiles[i] = tile;
@@ -342,205 +328,6 @@ static void carousel_ensure_neighborhood(int tile_idx)
     if (tile_idx < M_COUNT) {
         carousel_ensure_tile(tile_idx + 1);
     }
-}
-
-/* One home complication: Material Symbol icon over its value (R0 design). */
-/* One home complication: icon + [Value number over Label caption], left-aligned. */
-static void home_comp(lv_obj_t *row, const char *sym, uint32_t color,
-                      lv_subject_t *subj, const char *cap)
-{
-    /* v2 metric chip: soft rounded background. Content stacked into 2 lines
-     * (icon + value on top, label below) so the chip stays narrow. */
-    lv_obj_t *cell = hpi_v2_chip(row);
-    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(cell, 2, 0);
-    lv_obj_set_style_pad_hor(cell, 18, 0);
-
-    /* line 1: icon + value */
-    lv_obj_t *top = lv_obj_create(cell);
-    lv_obj_remove_style_all(top);
-    lv_obj_set_size(top, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(top, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(top, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(top, 8, 0);
-
-    lv_obj_t *ic = lv_label_create(top);
-    lv_label_set_text(ic, sym);
-    lv_obj_set_style_text_font(ic, &HPI_FONT_ICON_LG, 0);   /* Material Symbols 28 */
-    lv_obj_set_style_text_color(ic, lv_color_hex(color), 0);
-
-    lv_obj_t *v = lv_label_create(top);
-    lv_label_set_text(v, "--");
-    lv_obj_set_style_text_font(v, &HPI_FONT_VALUE, 0);      /* Rubik 32 */
-    lv_obj_set_style_text_color(v, lv_color_hex(V2_VALUE), 0);
-    lv_obj_set_style_text_letter_space(v, -1, 0);
-    hpi_ui_bind_label(v, subj);
-
-    /* line 2: label */
-    lv_obj_t *cp = lv_label_create(cell);
-    lv_label_set_text(cp, cap);
-    lv_obj_set_style_text_font(cp, &HPI_FONT_LABEL, 0);     /* Manrope 22 */
-    lv_obj_set_style_text_color(cp, lv_color_hex(V2_MUTED), 0);
-    lv_obj_set_style_text_letter_space(cp, 1, 0);
-}
-
-/* R0 design-language home (finalized): status row (date . battery) -> Hero time
- * -> 2 complications, over the amber radar motif. */
-static void build_home_tile(lv_obj_t *tile)
-{
-    lv_obj_set_style_bg_color(tile, lv_color_black(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
-    hpi_v2_dial_bg(tile);   /* dial motif behind the watch face */
-
-    /* status row: DATE . [batt icon] NN% */
-    lv_obj_t *strow = lv_obj_create(tile);
-    lv_obj_remove_style_all(strow);
-    lv_obj_set_size(strow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(strow, LV_ALIGN_CENTER, 0, -116);
-    lv_obj_set_flex_flow(strow, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(strow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(strow, 7, 0);
-
-    lv_obj_t *date = lv_label_create(strow);
-    lv_label_set_text(date, "---");
-    lv_obj_set_style_text_font(date, &R0_FONT_STATUS, 0);
-    lv_obj_set_style_text_color(date, lv_color_hex(R0_STATUS), 0);
-    lv_obj_set_style_text_letter_space(date, 1, 0);
-    hpi_ui_bind_label(date, &subj_date);
-
-    lv_obj_t *sep = lv_label_create(strow);
-    lv_label_set_text(sep, "\xC2\xB7");   /* middle dot */
-    lv_obj_set_style_text_font(sep, &R0_FONT_STATUS, 0);
-    lv_obj_set_style_text_color(sep, lv_color_hex(R0_MUTED), 0);
-
-    /* Battery: matsym battery_full / battery_charging_full + "NN%". Charging
-     * swaps to the bolt-in-battery glyph and green tint (subj_batt_charging). */
-    lv_obj_t *bicon = lv_label_create(strow);
-    lv_label_set_text(bicon, SYM_BATT);
-    lv_obj_set_style_text_font(bicon, &R0_FONT_ICON_SM, 0);
-    lv_obj_set_style_text_color(bicon, lv_color_hex(R0_SPO2), 0);
-    hpi_ui_bind_batt_icon(bicon);
-
-    lv_obj_t *batt = lv_label_create(strow);
-    lv_label_set_text(batt, "--%");
-    lv_obj_set_style_text_font(batt, &R0_FONT_STATUS, 0);
-    lv_obj_set_style_text_color(batt, lv_color_hex(R0_TEXT_0), 0);
-    hpi_ui_bind_batt_pct(batt);
-
-    /* big time (Hero) + AM/PM (Label, top-aligned to the numerals) */
-    lv_obj_t *trow = lv_obj_create(tile);
-    lv_obj_remove_style_all(trow);
-    lv_obj_set_size(trow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(trow, LV_ALIGN_CENTER, 0, -30);
-    lv_obj_set_flex_flow(trow, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(trow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(trow, 6, 0);
-
-    lv_obj_t *time = lv_label_create(trow);
-    lv_label_set_text(time, "00:00");
-    lv_obj_set_style_text_font(time, &R0_FONT_HERO, 0);
-    /* V2_VALUE (#f4f6f7), not pure white: the handoff specifies the digital face
-     * time as the same hero value color every other screen uses. */
-    lv_obj_set_style_text_color(time, lv_color_hex(V2_VALUE), 0);
-    hpi_ui_bind_label(time, &subj_time);
-
-    lv_obj_t *ampm = lv_label_create(trow);
-    lv_label_set_text(ampm, "");
-    lv_obj_set_style_text_font(ampm, &R0_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(ampm, lv_color_hex(R0_TEXT_4), 0);
-    lv_obj_set_style_pad_top(ampm, 18, 0);   /* sit near the top of the 84px numerals */
-    hpi_ui_bind_label(ampm, &subj_ampm);
-
-    /* 2 complications side by side: Heart / Steps (battery lives in status row).
-     * Chip content is stacked (icon + value over label) so each chip is narrow
-     * enough for both to fit the round safe area. */
-    lv_obj_t *row = lv_obj_create(tile);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(row, LV_ALIGN_CENTER, 0, 92);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 12, 0);
-    home_comp(row, SYM_HR,    hpi_accent_rgb(), &subj_hr, "BPM");
-    home_comp(row, SYM_STEPS, R0_GREEN,  &subj_steps, "STEPS");
-
-}
-
-/* Minimal-face seconds bar: indicator width = seconds/59, stepped once/second. */
-static void min_sec_bar_cb(lv_observer_t *obs, lv_subject_t *subj)
-{
-    lv_obj_t *bar = lv_observer_get_target_obj(obs);
-    lv_bar_set_value(bar, lv_subject_get_int(subj), LV_ANIM_OFF);
-}
-
-/* Minimal face: time, date, and a thin seconds indicator. */
-static void build_home_minimal_tile(lv_obj_t *tile)
-{
-    lv_obj_set_style_bg_color(tile, lv_color_black(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_clear_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
-    /* No dial motif on the minimal face: the design is deliberately spare, and
-     * the accent ticks fought the seconds bar for the same accent colour. (The
-     * digital face keeps it.) */
-
-    /* hero time (Rubik 88) */
-    lv_obj_t *time = lv_label_create(tile);
-    lv_label_set_text(time, "00:00");
-    lv_obj_align(time, LV_ALIGN_CENTER, 0, -22);
-    lv_obj_set_style_text_font(time, &HPI_FONT_HERO, 0);
-    lv_obj_set_style_text_color(time, lv_color_hex(V2_VALUE), 0);
-    lv_obj_set_style_text_letter_space(time, -2, 0);
-    hpi_ui_bind_label(time, &subj_time);
-
-    /* thin accent seconds progress bar (128px wide, fills over the minute)
-     *
-     * Absolute LV_ALIGN_CENTER, not lv_obj_align_to(): align_to computes a
-     * position ONCE and stores no alignment, while lv_obj_refr_size() grows an
-     * object by pinning coords.x1 and extending x2 rightwards. The hero label
-     * above is subject-bound ("00:00" -> "9:05"), so anything chained off it with
-     * align_to drifts left by half the width change and never re-centres.
-     * The offsets below reproduce the original geometry exactly:
-     * hero line_height 77, centred at -22 -> its bottom is +16; +1 +20 gap and a
-     * 2px bar puts the bar centre at +38, and the 26px date row 21px below that
-     * at +72. */
-    lv_obj_t *bar = lv_bar_create(tile);
-    lv_obj_set_size(bar, 128, 2);
-    lv_obj_align(bar, LV_ALIGN_CENTER, 0, 38);
-    lv_bar_set_range(bar, 0, 59);
-    lv_bar_set_value(bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, LV_PART_MAIN);   /* v2: no track, bar only */
-    lv_obj_set_style_bg_color(bar, lv_color_hex(hpi_accent_rgb()), LV_PART_INDICATOR);
-    lv_obj_set_style_radius(bar, 1, LV_PART_INDICATOR);
-    lv_subject_add_observer_obj(&subj_sec, min_sec_bar_cb, bar, NULL);
-
-    /* DATE · AM/PM (Manrope 22, secondary muted) */
-    lv_obj_t *drow = lv_obj_create(tile);
-    lv_obj_remove_style_all(drow);
-    lv_obj_set_size(drow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_align(drow, LV_ALIGN_CENTER, 0, 72);   /* see the bar comment above */
-    lv_obj_set_flex_flow(drow, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(drow, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(drow, 6, 0);
-
-    lv_obj_t *date = lv_label_create(drow);
-    lv_label_set_text(date, "---");
-    lv_obj_set_style_text_font(date, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(date, lv_color_hex(V2_MUTED2), 0);
-    lv_obj_set_style_text_letter_space(date, 2, 0);
-    hpi_ui_bind_label(date, &subj_date);
-
-    lv_obj_t *sep = lv_label_create(drow);
-    lv_label_set_text(sep, "\xC2\xB7");   /* middle dot */
-    lv_obj_set_style_text_font(sep, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(sep, lv_color_hex(V2_MUTED2), 0);
-
-    lv_obj_t *ampm = lv_label_create(drow);
-    lv_label_set_text(ampm, "");
-    lv_obj_set_style_text_font(ampm, &HPI_FONT_LABEL, 0);
-    lv_obj_set_style_text_color(ampm, lv_color_hex(V2_MUTED2), 0);
-    hpi_ui_bind_label(ampm, &subj_ampm);
-
 }
 
 static int carousel_pending_tile = 0;

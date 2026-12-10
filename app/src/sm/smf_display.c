@@ -597,11 +597,17 @@ void disp_screen_event(lv_event_t *e)
      * one tile INSTANTLY (native scroll+snap is disabled - too slow/jagged on
      * this SPI panel). Swipe left = next tile, right = previous. Vertical (down)
      * still falls through to open the pulldown. */
-    if (event_code == LV_EVENT_GESTURE && curr_screen == SCR_HOME) {
+    if (event_code == LV_EVENT_GESTURE &&
+        (curr_screen == SCR_HOME || curr_screen == SCR_SPL_FACE_PICKER)) {
         lv_dir_t d = lv_indev_get_gesture_dir(lv_indev_get_act());
         if (d == LV_DIR_LEFT || d == LV_DIR_RIGHT) {
             lv_indev_wait_release(lv_indev_get_act());
-            hpi_carousel_step(d == LV_DIR_LEFT ? +1 : -1);
+            const int step = d == LV_DIR_LEFT ? +1 : -1;
+            if (curr_screen == SCR_SPL_FACE_PICKER) {
+                hpi_face_picker_step(step);
+            } else {
+                hpi_carousel_step(step);
+            }
             return;
         }
     }
@@ -624,8 +630,10 @@ void disp_screen_event(lv_event_t *e)
         if (screen == SCR_HOME)
         {
             /* leaving the carousel to the shade also cancels an in-progress ECG */
+            int previous = hpi_carousel_curr_screen();
             hpi_ecg_monitor_leave();
-            hpi_load_scr_spl(SCR_SPL_PULLDOWN, SCROLL_DOWN, SCR_HOME, 0, 0, 0);
+            hpi_eda_monitor_leave();
+            hpi_load_scr_spl(SCR_SPL_PULLDOWN, SCROLL_NONE, previous, 0, 0, 0);
             return;
         }
 
@@ -649,7 +657,7 @@ void disp_screen_event(lv_event_t *e)
         }
         else if (curr_screen == SCR_SPL_PULLDOWN)
         {
-            hpi_load_screen(SCR_HOME, SCROLL_UP);
+            gesture_down_scr_pulldown();
         }
     }
 }
@@ -1275,13 +1283,8 @@ static enum smf_state_result st_display_active_run(void *o)
             // Track if any screen was actually updated
             bool ui_updated = false;
             
-            /* SCR_HOME battery is a subject-bound label now (subj_batt). */
-            if (hpi_disp_get_curr_screen() == SCR_SPL_PULLDOWN)
-            {
-                hpi_disp_settings_update_batt_level(m_disp_batt_level, m_disp_batt_charging);
-                ui_updated = true;
-            }
-            else if (hpi_disp_get_curr_screen() == SCR_SPL_LOW_BATTERY)
+            /* The clock and Controls battery labels are subject-bound. */
+            if (hpi_disp_get_curr_screen() == SCR_SPL_LOW_BATTERY)
             {
                 hpi_disp_low_battery_update(m_disp_batt_level, m_disp_batt_charging);
                 ui_updated = true;

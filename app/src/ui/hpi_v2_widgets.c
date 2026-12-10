@@ -26,10 +26,10 @@
  * and rebuilding the carousel re-themes the UI. Persistence + picker land with
  * the settings surface (later phase); default is Signal Amber. */
 static const uint32_t s_accent_rgb[4] = {
-    0xF59E0B,   /* 0 Signal Amber (default) */
-    0x2C6E84,   /* 1 Brand Blue             */
-    0x16A34A,   /* 2 Green                  */
-    0x8B84F0,   /* 3 Indigo                 */
+    0x9DF4E7,   /* Ice (default) */
+    0xA7B8FF,   /* Blue */
+    0xB8EB82,   /* Lime */
+    0xCAB1FF,   /* Violet */
 };
 static int s_accent_idx = 0;
 
@@ -154,55 +154,6 @@ static int hpi_v2_prefs_set(const char *name, size_t len,
     return 0;
 }
 SETTINGS_STATIC_HANDLER_DEFINE(hpiui, "hpiui", NULL, hpi_v2_prefs_set, NULL, NULL);
-
-static void dial_draw_cb(lv_event_t *e)
-{
-    if (!s_motif_on) {
-        return;
-    }
-    lv_obj_t *obj = lv_event_get_target(e);
-    lv_layer_t *layer = lv_event_get_layer(e);
-    lv_area_t a;
-    lv_obj_get_coords(obj, &a);
-    const int cx = (a.x1 + a.x2) / 2;
-    const int cy = (a.y1 + a.y2) / 2;
-    const lv_color_t col = lv_color_hex(hpi_accent_rgb());
-
-    const int r_out = 182;
-
-    lv_draw_line_dsc_t tick;
-    lv_draw_line_dsc_init(&tick);
-    tick.color = col;
-    tick.round_start = 1;
-    tick.round_end   = 1;
-
-    for (int i = 0; i < 60; i++) {
-        int sin_angle = lv_trigo_sin(i * 6);
-        int cos_angle = lv_trigo_sin(i * 6 + 90);
-        bool major = (i % 5 == 0);
-        int len = major ? 14 : 6;
-        int r_in = r_out - len;
-        tick.width = major ? 2 : 1;
-        tick.opa   = major ? 46 : 22;   /* ~.18 / ~.085 */
-        tick.p1.x = cx + (r_in * cos_angle) / 32767;
-        tick.p1.y = cy + (r_in * sin_angle) / 32767;
-        tick.p2.x = cx + (r_out * cos_angle) / 32767;
-        tick.p2.y = cy + (r_out * sin_angle) / 32767;
-        lv_draw_line(layer, &tick);
-    }
-}
-
-/* Add the dial motif behind a tile/screen's content. Create it FIRST (bottom of
- * the z-order) so content draws on top. Transparent, non-interactive. */
-void hpi_v2_dial_bg(lv_obj_t *parent)
-{
-    lv_obj_t *bg = lv_obj_create(parent);
-    lv_obj_remove_style_all(bg);
-    lv_obj_set_size(bg, lv_pct(100), lv_pct(100));
-    lv_obj_center(bg);
-    lv_obj_remove_flag(bg, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(bg, dial_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
-}
 
 /* Rounded soft chip: white @ ~5% opacity, 22px radius, centered row. */
 lv_obj_t *hpi_v2_chip(lv_obj_t *parent)

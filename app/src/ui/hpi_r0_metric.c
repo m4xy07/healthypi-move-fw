@@ -12,8 +12,7 @@
 #include "ui/hpi_ui_subjects.h"
 #include "ui/move_ui.h"
 #include "ui/hpi_r0_theme.h"
-
-extern lv_style_t style_scr_black;
+#include "ui/hpi_surface.h"
 
 /* hero value + unit in a flex row so the unit re-flows as the value width changes. */
 static void build_value_row(lv_obj_t *scr, const r0_metric_cfg_t *cfg, r0_metric_ui_t *ui)
@@ -40,7 +39,7 @@ static void build_value_row(lv_obj_t *scr, const r0_metric_cfg_t *cfg, r0_metric
         lv_obj_t *u = lv_label_create(row);
         lv_label_set_text(u, cfg->unit);
         lv_obj_set_style_text_font(u, &HPI_FONT_LABEL, 0); /* Manrope 22 */
-        lv_obj_set_style_text_color(u, lv_color_hex(V2_MUTED), 0);
+        lv_obj_set_style_text_color(u, lv_color_hex(MOVE_MUTED), 0);
         lv_obj_set_style_pad_bottom(u, 20, 0);   /* lift off the hero baseline */
         ui->unit = u;
     }
@@ -115,9 +114,8 @@ r0_metric_ui_t hpi_r0_metric_build_into(lv_obj_t *scr, const r0_metric_cfg_t *cf
         lv_obj_t *lbl = lv_label_create(scr);
         lv_label_set_text(lbl, cfg->title);
         lv_obj_align(lbl, LV_ALIGN_CENTER, 0, R0_Y_TITLE);
-        lv_obj_set_style_text_font(lbl, &HPI_FONT_LABEL, 0);      /* Manrope 22 */
-        lv_obj_set_style_text_color(lbl, lv_color_hex(V2_LABEL), 0);
-        lv_obj_set_style_text_letter_space(lbl, 2, 0);
+        lv_obj_set_style_text_font(lbl, &inter_move_29, 0);
+        lv_obj_set_style_text_color(lbl, lv_color_hex(MOVE_TEXT), 0);
         ui.title = lbl;
     }
 
@@ -149,8 +147,6 @@ r0_metric_ui_t hpi_r0_metric_build_into(lv_obj_t *scr, const r0_metric_cfg_t *cf
 /* Standalone: create a black screen and populate it. */
 r0_metric_ui_t hpi_r0_metric_build(const r0_metric_cfg_t *cfg)
 {
-    lv_obj_t *scr = lv_obj_create(NULL);
-    lv_obj_add_style(scr, &style_scr_black, 0);
-    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *scr = move_page();
     return hpi_r0_metric_build_into(scr, cfg);
 }

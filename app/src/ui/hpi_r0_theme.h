@@ -143,7 +143,6 @@ void hpi_accent_set(int idx);
 
 /* v2 "Dial" background motif (60 ticks + faint outer ring, accent-colored).
  * Add behind a tile/screen's content; gated by the motif on/off toggle. */
-void hpi_v2_dial_bg(lv_obj_t *parent);
 void hpi_v2_motif_set(int on);
 int  hpi_v2_motif_get(void);
 

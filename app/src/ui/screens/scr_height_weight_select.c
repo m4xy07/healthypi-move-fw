@@ -27,11 +27,12 @@
 #include <zephyr/logging/log.h>
 
 #include "ui/move_ui.h"
+#include "ui/hpi_surface.h"
+#include "ui/hpi_r0_theme.h"
 #include "hpi_user_settings_api.h"
 
 LOG_MODULE_REGISTER(scr_hw_select, LOG_LEVEL_DBG);
 
-extern lv_style_t style_lbl_white_14;
 
 /* Ranges must match hpi_user_settings_set_height/weight's validation. */
 #define HEIGHT_MIN 100
@@ -44,32 +45,33 @@ static lv_obj_t *roller_height;
 static lv_obj_t *scr_weight_select;
 static lv_obj_t *roller_weight;
 
-/* Shared skeleton: black screen + centered column + title + roller. */
+static void profile_back(lv_event_t *event)
+{
+    ARG_UNUSED(event);
+    hpi_load_scr_spl(SCR_SPL_SETTINGS, SCROLL_NONE, 0, MOVE_SET_PROFILE, 0, 0);
+}
+
 static lv_obj_t *build_picker(lv_obj_t **scr_out, const char *title,
                               const char *options, uint16_t sel,
                               lv_event_cb_t cb)
 {
-    lv_obj_t *scr = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
-
-    lv_obj_t *cont = lv_obj_create(scr);
-    lv_obj_set_size(cont, 330, 330);
-    lv_obj_align_to(cont, NULL, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(cont, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_all(cont, 10, 0);
-    lv_obj_set_style_bg_color(cont, lv_color_hex(0x000000), 0);
-    lv_obj_set_scroll_dir(cont, LV_DIR_VER);
-
-    lv_obj_t *lbl = lv_label_create(cont);
-    lv_label_set_text(lbl, title);
-    lv_obj_add_style(lbl, &style_lbl_white_14, 0);
-
-    lv_obj_t *roller = lv_roller_create(cont);
-    lv_obj_set_size(roller, 270, 240);
+    lv_obj_t *scr = move_page();
+    move_screen_title(scr, title);
+    lv_obj_t *roller = lv_roller_create(scr);
+    lv_obj_set_width(roller, 202);
+    lv_obj_align(roller, LV_ALIGN_CENTER, 0, 4);
+    lv_obj_set_style_bg_color(roller, lv_color_hex(MOVE_PANEL), 0);
+    lv_obj_set_style_text_font(roller, &inter_move_29, 0);
+    lv_obj_set_style_text_color(roller, lv_color_hex(MOVE_MUTED), 0);
+    lv_obj_set_style_text_line_space(roller, 14, 0);
+    lv_obj_set_style_bg_color(roller, lv_color_hex(MOVE_ICE), LV_PART_SELECTED);
+    lv_obj_set_style_text_color(roller, lv_color_hex(MOVE_DARK_INK), LV_PART_SELECTED);
+    lv_roller_set_visible_row_count(roller, 4);
     lv_roller_set_options(roller, options, LV_ROLLER_MODE_NORMAL);
     lv_obj_add_event_cb(roller, cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_roller_set_selected(roller, sel, LV_ANIM_OFF);
+    move_button(scr, "Done", &HPI_FONT_LABEL, 97, 40, 0, 142,
+                MOVE_ICE, MOVE_DARK_INK, profile_back, NULL);
 
     *scr_out = scr;
     return roller;
@@ -125,7 +127,7 @@ void draw_scr_height_select(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_
     if (cur < HEIGHT_MIN || cur > HEIGHT_MAX) {
         cur = 170;
     }
-    roller_height = build_picker(&scr_height_select, "Select Height", options,
+    roller_height = build_picker(&scr_height_select, "Height", options,
                                  (uint16_t)(cur - HEIGHT_MIN), roller_height_event_cb);
 
     hpi_disp_set_curr_screen(SCR_SPL_HEIGHT_SELECT);
@@ -134,7 +136,7 @@ void draw_scr_height_select(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_
 
 void gesture_down_scr_height_select(void)
 {
-    hpi_load_scr_spl(SCR_SPL_SETTINGS, SCROLL_UP, 0, 0, 0, 0);
+    profile_back(NULL);
 }
 
 void draw_scr_weight_select(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2,
@@ -149,7 +151,7 @@ void draw_scr_weight_select(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_
     if (cur < WEIGHT_MIN || cur > WEIGHT_MAX) {
         cur = 70;
     }
-    roller_weight = build_picker(&scr_weight_select, "Select Weight", options,
+    roller_weight = build_picker(&scr_weight_select, "Weight", options,
                                  (uint16_t)(cur - WEIGHT_MIN), roller_weight_event_cb);
 
     hpi_disp_set_curr_screen(SCR_SPL_WEIGHT_SELECT);
@@ -158,5 +160,5 @@ void draw_scr_weight_select(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_
 
 void gesture_down_scr_weight_select(void)
 {
-    hpi_load_scr_spl(SCR_SPL_SETTINGS, SCROLL_UP, 0, 0, 0, 0);
+    profile_back(NULL);
 }

@@ -260,8 +260,13 @@ void hpi_carousel_rebuild(void);   /* drop the cached carousel so it rebuilds (f
 /* v2 scrollable settings screen */
 void draw_scr_settings(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4);
 void gesture_down_scr_settings(void);
+enum move_settings_page {
+    MOVE_SET_ROOT, MOVE_SET_DISPLAY, MOVE_SET_PROFILE, MOVE_SET_DEVICE, MOVE_SET_AOD,
+    MOVE_SET_BRIGHTNESS, MOVE_SET_COUNT
+};
 void draw_scr_face_picker(enum scroll_dir dir, uint32_t back, uint32_t a2, uint32_t a3, uint32_t a4);
 void gesture_down_scr_face_picker(void);
+void hpi_face_picker_step(int direction);
 void draw_scr_metrics(enum scroll_dir dir, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4);
 void gesture_down_scr_metrics(void);
 void draw_scr_spo2_result(enum scroll_dir m_scroll_dir, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4);
@@ -420,11 +425,11 @@ void hpi_disp_set_curr_screen(int screen);
 int hpi_disp_get_curr_screen(void);
 
 void hpi_disp_set_brightness(uint8_t brightness_percent);
+void hpi_disp_preview_brightness(uint8_t brightness_percent);
 uint8_t hpi_disp_get_brightness(void);
 
 void draw_bg(lv_obj_t *parent);
 
-void hpi_disp_settings_update_batt_level(int batt_level, bool charging);
 
 
 void hpi_show_screen(lv_obj_t *parent, enum scroll_dir m_scroll_dir);

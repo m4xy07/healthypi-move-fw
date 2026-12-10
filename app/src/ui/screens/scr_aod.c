@@ -5,6 +5,7 @@
 #include "hpi_sys.h"
 #include "hpi_watch_faces.h"
 #include "ui/hpi_r0_theme.h"
+#include "ui/hpi_surface.h"
 #include "ui/hpi_ui_subjects.h"
 #include "ui/move_ui.h"
 
@@ -85,7 +86,7 @@ void hpi_v2_aod_enter(void)
 
     content = lv_obj_create(scr_aod);
     lv_obj_remove_style_all(content);
-    lv_obj_set_size(content, 320, 270);
+    lv_obj_set_size(content, 340, 270);
     lv_obj_center(content);
     lv_obj_clear_flag(content, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     time_hint = aod_label(scr_aod, &HPI_FONT_LABEL, 0x7B8894, 0, 0, "Set time in app", NULL);
@@ -109,11 +110,13 @@ void hpi_v2_aod_enter(void)
         } else if (match && (face == HPI_FACE_MERIDIAN || face == HPI_FACE_VITALS)) {
             color = 0x91ACC9;
         }
-        aod_label(content, &HPI_FONT_HERO, color, 0, status ? -33 : -12, "--:--", &subj_time);
-        aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, status ? 17 : 43, "", &subj_ampm);
+        const lv_font_t *clock_font = status ? &HPI_FONT_HERO : &saira_move_122;
+        aod_label(content, clock_font, color, 0, status ? -37 : -17, "--:--", &subj_time);
+        aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, status ? 16 : 56, "", &subj_ampm);
         if (status) {
-            aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, 58, "", &subj_date);
-            lv_obj_t *battery = aod_label(content, &HPI_FONT_LABEL, 0x7B8894, 0, 90, "", NULL);
+            move_box(content, 115, 2, 0, 43, 1, 0x39545C);
+            aod_label(content, &HPI_FONT_LABEL, 0x7B8894, -40, 72, "", &subj_date);
+            lv_obj_t *battery = aod_label(content, &HPI_FONT_LABEL, 0x91A9AF, 77, 72, "", NULL);
             hpi_ui_bind_batt_pct(battery);
         }
     }
